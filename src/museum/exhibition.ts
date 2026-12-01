@@ -1,0 +1,128 @@
+import { collection, isFlat, type Catalog, type Vec3, type WorkId } from './collection';
+import {openingRooms,suites,upperY,type GalleryRoom} from './building';
+import { plinth } from './room';
+
+export type SlotId = string;
+export type Frame = 'wood' | 'dark' | 'none';
+export interface Slot {
+  name: string;
+  kind: 'wall' | 'plinth';
+  center: Vec3;
+  yaw: number;
+  viewpoint: Vec3;
+}
+const baseSlots: Record<SlotId, Slot> = {
+  north: {name:'北牆主展位', kind:'wall', center:[-1.45,2,-5.32], yaw:0, viewpoint:[-1.45,1.68,-1.65]},
+  east: {name:'東牆內側', kind:'wall', center:[5.42,1.93,-.9], yaw:-Math.PI/2, viewpoint:[2.25,1.68,-.9]},
+  entry: {name:'東牆入口側', kind:'wall', center:[5.42,1.93,3.05], yaw:-Math.PI/2, viewpoint:[2.25,1.68,3.05]},
+  lunar: {name:'西展廳西壁',kind:'wall',center:[-18.81,1.9,2.5],yaw:Math.PI/2,viewpoint:[-15.6,1.68,2.5]},
+  stars: {name:'連拱畫廊北壁',kind:'wall',center:[0,1.9,-14.31],yaw:0,viewpoint:[0,1.68,-11]},
+  plinth: {name:'中央展示台', kind:'plinth', center:[plinth.center[0],1.85,plinth.center[2]], yaw:0, viewpoint:[2.85,1.68,2.4]},
+};
+export function getSlots(rooms:GalleryRoom[]):Record<string,Slot>{
+  const slots={...baseSlots};
+  const wall=(id:string,name:string,x:number,y:number,z:number,yaw:number)=>{
+    slots[id]={name,kind:'wall',center:[x,y+1.85,z],yaw,viewpoint:[x+Math.sin(yaw)*3.25,y+1.68,z+Math.cos(yaw)*3.25]};
+  };
+  wall('foyer-left','1F 序廳展牆',-35.85,0,.25,0);
+  wall('foyer-pair','1F 序廳小幅展位',-33.42,0,.25,0);
+  wall('salon','2F 樓梯藝廊',-27,upperY,-12.83,0);
+  wall('foyer-side','1F 大廳北牆',-34,0,-12.83,0);
+  for(const g of suites(rooms)){
+    const label=g.floor+'F '+g.name;
+    wall(g.id+'-a',label+' · 北牆 A',g.minX+2.55,g.base,-12.82,0);
+    wall(g.id+'-b',label+' · 北牆 B',g.minX+7.45,g.base,-12.82,0);
+    wall(g.id+'-c',label+' · 南牆',g.minX+6.7,g.base,-4.68,Math.PI);
+    slots[g.id+'-stand']={name:label+' · 展示台',kind:'plinth',center:[g.minX+2.3,g.base+1.85,-6.7],yaw:0,viewpoint:[g.minX+4.6,g.base+1.68,-8.55]};
+  }
+  return slots;
+}
+export type Slots=ReturnType<typeof getSlots>;
+
+export interface Placement {
+  work: WorkId;
+  slot: SlotId;
+  scale: number;
+  angle: number;
+  frame: Frame;
+  note: string;
+}
+export interface Stop { work: WorkId; position: Vec3; target: Vec3 }
+export interface Layout { rooms:GalleryRoom[]; placements: Placement[]; tour: Stop[] }
+export interface Snapshot { collection:Catalog; revision: number; layout: Layout }
+
+export function compatible(work: WorkId, slot: SlotId, collection:Catalog, slots:Slots) {
+  return isFlat(collection[work]) === (slots[slot].kind === 'wall');
+}
+export function place(work: WorkId, slot: SlotId): Placement {
+  return {work, slot, scale:1, angle:0, frame:'wood', note:''};
+}
+export function makeStop(p: Placement,slots:Slots): Stop {
+  const slot = slots[p.slot];
+  return {work:p.work, position:slot.viewpoint, target:slot.center};
+}
+export function paintingWidth(p: Placement,work=collection[p.work]) {
+  const available = p.slot === 'north' ? 4.4 : 3.0;
+  const baseWidth = p.work === 'renoir' ? 2.05 : 4.4;
+  return Math.min(available,baseWidth,2.55*(work.aspect??1)) * p.scale;
+}
+const initial = [place('seurat','north'), place('renoir','east'), place('fold','plinth')];
+const newWorks=[place('bath','foyer-pair'),place('paris','foyer-side'),place('lilies','foyer-left'),place('wave','salon'),place('bedroom','prints-a')];
+const base=getSlots(openingRooms);
+export const initialLayout: Layout = {rooms:openingRooms,placements:[...initial,...newWorks],tour:[makeStop(initial[0],base),makeStop(initial[2],base)]};
+
+// Repositioning keeps a work's tour order. Removing it also removes its stop.
+export function withPlacements(layout: Layout, placements: Placement[]): Layout {
+  const slots=getSlots(layout.rooms);
+  const tour = layout.tour.flatMap(stop => {
+    const item = placements.find(p => p.work === stop.work);
+    return item ? [makeStop(item,slots)] : [];
+  });
+  return {...layout,placements,tour};
+}
+
+function record(value: unknown): value is Record<string,unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function inRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+function equalPoint(value: unknown, point: Vec3) {
+  return Array.isArray(value) && value.length === 3 && value.every((n,i) => n === point[i]);
+}
+// Only the fixed room's verified viewpoints may be saved in this version.
+export function parseLayout(value: unknown,catalog:Catalog,legacy=false): Layout | null {
+  if(!record(value)||!Array.isArray(value.placements)||!Array.isArray(value.tour))return null;
+  const rawRooms=legacy && value.rooms===undefined ? openingRooms : value.rooms;
+  if(!Array.isArray(rawRooms))return null;
+  const rooms:GalleryRoom[]=[];
+  for(const r of rawRooms){
+    if(!record(r)||typeof r.id!=='string'||!(/^[a-z0-9-]{1,64}$/.test(r.id))||rooms.some(room=>room.id===r.id)||
+      typeof r.name!=='string'||!r.name.trim()||r.name.length>60||(r.floor!==1&&r.floor!==2))return null;
+    rooms.push({id:r.id,name:r.name.trim(),floor:r.floor});
+  }
+  const slots=getSlots(rooms);
+  if(value.placements.length>Object.keys(slots).length || value.tour.length>value.placements.length)return null;
+  const placements: Placement[] = [];
+  for (const item of value.placements) {
+    if (!record(item) || typeof item.work !== 'string' || !Object.hasOwn(catalog,item.work) ||
+        typeof item.slot !== 'string' || !Object.hasOwn(slots,item.slot)) return null;
+    const work = item.work as WorkId, slot = item.slot as SlotId;
+    const maxAngle = slots[slot].kind === 'wall' ? 12 : 180;
+    if (!compatible(work,slot,catalog,slots) || placements.some(p => p.work === work || p.slot === slot) ||
+        !inRange(item.scale,.5,1.5) || !inRange(item.angle,-maxAngle,maxAngle) ||
+        (item.frame !== 'wood' && item.frame !== 'dark' && item.frame !== 'none') ||
+        typeof item.note !== 'string' || item.note.length > 1000) return null;
+    placements.push({work,slot,scale:item.scale,angle:item.angle,frame:item.frame,note:item.note});
+  }
+  const tour: Stop[] = [];
+  for (const item of value.tour) {
+    if (!record(item)) return null;
+    const placement = placements.find(p => p.work === item.work);
+    if (!placement || tour.some(s => s.work === item.work)) return null;
+    const stop = makeStop(placement,slots);
+    if (!equalPoint(item.position,stop.position) || !equalPoint(item.target,stop.target)) return null;
+    tour.push(stop);
+  }
+  return {rooms,placements,tour};
+}

@@ -1,0 +1,29 @@
+import sharp from 'sharp';
+import {randomUUID} from 'node:crypto';
+import {storeWork} from '@/server/exhibition';
+import type {Work} from '@/museum/collection';
+export async function POST(request:Request){
+  const origin=request.headers.get('origin');
+  if(origin&&URL.parse(origin)?.host!==request.headers.get('host'))return new Response(null,{status:403});
+  const max=24*1024*1024;
+  const bad=(error:string)=>Response.json({error},{status:400});
+  if(Number(request.headers.get('content-length'))>max+65536)return bad('單張照片上限為 24 MB。');
+  const form=await request.formData().catch(()=>null);
+  if(!form)return bad('請選擇照片。');
+  const text=(key:string)=>String(form.get(key)??'').trim();
+  const title=text('title'),kind=text('kind'),file=form.get('image');
+  if(!title||title.length>160||!['flat','sculpture'].includes(kind)||!(file instanceof File)||!file.size||file.size>max)return bad('請填寫作品名稱、類型，並選擇 24 MB 以內的照片。');
+  const original=Buffer.from(await file.arrayBuffer());
+  let display,format;
+  try{
+    const input=sharp(original,{limitInputPixels:64000000});
+    format=(await input.metadata()).format;
+    if(!['jpeg','png','webp'].includes(format??''))return bad('請使用 JPEG、PNG 或 WebP。');
+    display=await input.rotate().resize({width:2048,height:2048,fit:'inside',withoutEnlargement:true}).webp({quality:88}).toBuffer({resolveWithObject:true});
+  }catch{return bad('無法解碼照片，請檢查格式與尺寸。');}
+  const id=randomUUID(),image='/api/works/'+id;
+  const work:Work={id,title,kind:kind as Work['kind'],english:'',artist:text('artist'),date:text('date'),medium:text('medium'),description:text('description'),
+    museum:text('museum'),image,original:image+'?original=1',aspect:display.info.width/display.info.height};
+  storeWork(work,original,display.data,'image/'+format);
+  return Response.json(work,{status:201});
+}

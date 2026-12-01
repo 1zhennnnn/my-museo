@@ -1,0 +1,138 @@
+'use client';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { Canvas,useFrame,useThree } from '@react-three/fiber';
+import * as T from 'three';
+import {Architecture} from './Architecture';
+import {eyeHeight,studioSpawn} from './room';
+import type {Layout, SlotId, Stop} from './exhibition';
+import {museumPlan,walkStep,entrance,type Building} from './building';
+import {getSlots} from './exhibition';
+import {Registry} from './Registry';
+import type {Catalog,WorkId} from './collection';
+
+export type Movement='forward'|'back'|'left'|'right';
+// `n` rises on every request so jumping twice to the same gallery still fires.
+export interface Jump {at:[number,number,number];yaw:number;n:number}
+export interface Pose {x:number;y:number;z:number;yaw:number}
+interface Controls {
+  collection:Catalog; layout:Layout; onSlot?:(slot:SlotId)=>void; paused:boolean; station:Stop|null; reset:number;
+  pad:React.RefObject<Set<Movement>>; jump?:Jump|null;
+  onWork:(id:WorkId)=>void; onPose:(pose:Pose)=>void; onReady:()=>void;
+}
+const keyMap: Record<string,Movement> = {
+  ArrowUp:'forward', KeyW:'forward', ArrowDown:'back', KeyS:'back',
+  ArrowLeft:'left', KeyA:'left', KeyQ:'left', ArrowRight:'right', KeyD:'right', KeyE:'right',
+};
+function Navigator(props:Controls & {plan:Building}){
+  const {gl,camera,scene}=useThree(), current=useRef(props);
+  current.current=props;
+  const rig=useMemo(()=>new T.Group(),[]);
+  const saved=useRef<{position:T.Vector3;yaw:number;pitch:number}|null>(null);
+  const keys=useRef(new Set<string>()), elapsed=useRef(1);
+  const start=props.onSlot ? studioSpawn : entrance;
+
+  // The rig is a floor-level tracking origin. Desktop eye height and look pitch
+  // are local camera transforms; future tracked head poses can replace them.
+  useLayoutEffect(()=>{
+    scene.add(rig);rig.add(camera);
+    return ()=>{rig.remove(camera);scene.remove(rig);};
+  },[camera,rig,scene]);
+  useLayoutEffect(()=>{
+    rig.position.set(start[0],0,start[2]);rig.rotation.y=0;
+    camera.position.set(0,eyeHeight,0);camera.rotation.set(.018,0,0,'YXZ');
+    saved.current=null;elapsed.current=1;
+  },[camera,rig,start,props.reset]);
+  useEffect(()=>{
+    const stop=props.station;
+    if(stop){
+      saved.current??={position:rig.position.clone(),yaw:rig.rotation.y,pitch:camera.rotation.x};
+      const [x,y,z]=stop.position,[tx,ty,tz]=stop.target;
+      rig.position.set(x,y-eyeHeight,z);rig.rotation.y=Math.atan2(x-tx,z-tz);
+      camera.position.y=eyeHeight;camera.rotation.x=Math.atan2(ty-y,Math.hypot(tx-x,tz-z));
+    } else if(saved.current){
+      rig.position.copy(saved.current.position);rig.rotation.y=saved.current.yaw;
+      camera.position.y=eyeHeight;camera.rotation.x=saved.current.pitch;saved.current=null;
+    }
+    elapsed.current=1;
+  },[camera,rig,props.station]);
+  // Travelling to a gallery is a move, not a peek: unlike a tour station it
+  // does not stash a position to come back to.
+  const jumpTo=props.jump?.n;
+  useEffect(()=>{
+    const j=current.current.jump; if(!j)return;
+    rig.position.set(j.at[0],j.at[1],j.at[2]);rig.rotation.y=j.yaw;
+    camera.position.set(0,eyeHeight,0);camera.rotation.set(.018,0,0,'YXZ');
+    saved.current=null;keys.current.clear();elapsed.current=1;
+  },[camera,rig,jumpTo]);
+  useEffect(()=>{
+    keys.current.clear();props.pad.current.clear();elapsed.current=1;
+  },[props.paused,props.station,props.pad]);
+  useEffect(()=>{
+    const el=gl.domElement, ray=new T.Raycaster();
+    let press:{id:number;x:number;y:number;dragged:boolean}|null=null;
+    function cancel(){press=null;keys.current.clear();current.current.pad.current.clear();}
+    function down(e:PointerEvent){
+      if(current.current.paused||e.button!==0||press)return;
+      el.focus({preventScroll:true});el.setPointerCapture(e.pointerId);
+      press={id:e.pointerId,x:e.clientX,y:e.clientY,dragged:false};
+    }
+    function move(e:PointerEvent){
+      if(press?.id===e.pointerId && Math.hypot(e.clientX-press.x,e.clientY-press.y)>5)press.dragged=true;
+    }
+    function up(e:PointerEvent){
+      if(press?.id!==e.pointerId)return;
+      const tap=!press.dragged && Math.hypot(e.clientX-press.x,e.clientY-press.y)<=5;
+      press=null;
+      if(!tap||current.current.paused)return;
+      const r=el.getBoundingClientRect();
+      ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
+      let obj:T.Object3D|null=ray.intersectObjects(scene.children,true)[0]?.object??null;
+      while(obj){
+        if(obj.userData.slot && current.current.onSlot){current.current.onSlot(obj.userData.slot);break;}
+        if(obj.userData.work){current.current.onWork(obj.userData.work);break;}
+        obj=obj.parent;
+      }
+    }
+    function keyDown(e:KeyboardEvent){
+      if(!keyMap[e.code]||current.current.paused||current.current.station||e.altKey||e.ctrlKey||e.metaKey)return;
+      if(e.target instanceof Element && e.target.closest('input,select,textarea,[contenteditable="true"]'))return;
+      e.preventDefault();keys.current.add(e.code);
+    }
+    const keyUp=(e:KeyboardEvent)=>{keys.current.delete(e.code);};
+    el.tabIndex=0;el.setAttribute('aria-label','3D 博物館，上下鍵前進後退，左右鍵轉向，點選展品可查看作品');
+    el.addEventListener('pointerdown',down);el.addEventListener('pointermove',move);
+    el.addEventListener('pointerup',up);el.addEventListener('pointercancel',cancel);
+    window.addEventListener('blur',cancel);window.addEventListener('keydown',keyDown);window.addEventListener('keyup',keyUp);
+    return ()=>{
+      el.removeEventListener('pointerdown',down);el.removeEventListener('pointermove',move);
+      el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',cancel);
+      window.removeEventListener('blur',cancel);window.removeEventListener('keydown',keyDown);window.removeEventListener('keyup',keyUp);
+    };
+  },[camera,gl,scene]);
+  useEffect(()=>{current.current.onReady();},[]);
+  useFrame((_,delta)=>{
+    if(gl.xr.isPresenting)return;
+    const dt=Math.min(delta,.05), {paused,station,pad}=current.current;
+    if(!paused&&!station && (keys.current.size || pad.current.size)){
+      const held=new Set(pad.current);
+      keys.current.forEach(code=>held.add(keyMap[code]));
+      const turn=Number(held.has('left'))-Number(held.has('right'));
+      const stride=(Number(held.has('forward'))-Number(held.has('back')))*2.65*dt;
+      rig.rotation.y+=turn*1.55*dt;
+      if(stride){
+        walkStep(rig.position,-Math.sin(rig.rotation.y)*stride,-Math.cos(rig.rotation.y)*stride,current.current.plan);
+      }
+    }
+    elapsed.current+=dt;
+    if(elapsed.current>.1){elapsed.current=0;current.current.onPose({x:rig.position.x,y:rig.position.y,z:rig.position.z,yaw:rig.rotation.y});}
+  });
+  return null;
+}
+export default function Viewer(props:Controls){
+  const plan=useMemo(()=>museumPlan(props.layout.rooms),[props.layout.rooms]);
+  const registry=useMemo(()=>({slots:getSlots(props.layout.rooms),collection:props.collection}),[props.layout.rooms,props.collection]);
+  return <Canvas shadows dpr={[1,1.65]} camera={{fov:56,near:.055,far:70}} gl={{antialias:true,alpha:false}}
+    fallback={<div className="fallback">此瀏覽器無法開啟 WebGL。可從「展品目錄」查看本展作品。</div>}>
+    <Suspense fallback={null}><Registry.Provider value={registry}><Architecture layout={props.layout} plan={plan} editing={Boolean(props.onSlot)}/><Navigator {...props} plan={plan}/></Registry.Provider></Suspense>
+  </Canvas>;
+}
