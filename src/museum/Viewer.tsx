@@ -8,6 +8,8 @@ import type {Layout, SlotId, Stop} from './exhibition';
 import {museumPlan,walkStep,entrance,type Building} from './building';
 import {getSlots} from './exhibition';
 import {Registry} from './Registry';
+import {EffectComposer,SSAO} from '@react-three/postprocessing';
+import {BlendFunction} from 'postprocessing';
 import type {Catalog,WorkId} from './collection';
 
 export type Movement='forward'|'back'|'left'|'right';
@@ -134,5 +136,12 @@ export default function Viewer(props:Controls){
   return <Canvas shadows dpr={[1,1.65]} camera={{fov:56,near:.055,far:70}} gl={{antialias:true,alpha:false}}
     fallback={<div className="fallback">此瀏覽器無法開啟 WebGL。可從「展品目錄」查看本展作品。</div>}>
     <Suspense fallback={null}><Registry.Provider value={registry}><Architecture layout={props.layout} plan={plan} editing={Boolean(props.onSlot)}/><Navigator {...props} plan={plan}/></Registry.Provider></Suspense>
+    {/* Ambient occlusion in place of baked lighting. The museum's rooms are
+        generated from user data, so a baked lightmap would freeze the building;
+        this darkens creases and contact points on whatever geometry exists. */}
+    <EffectComposer enableNormalPass multisampling={4}>
+      <SSAO blendFunction={BlendFunction.MULTIPLY} samples={16} rings={4}
+        radius={.18} intensity={2.2} luminanceInfluence={.65} bias={.035}/>
+    </EffectComposer>
   </Canvas>;
 }
