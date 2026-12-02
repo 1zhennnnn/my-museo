@@ -55,6 +55,20 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
 @media(max-width:760px){.immersive .header-inner{height:56px;gap:10px}.immersive .scene-tag,.immersive .demo-tag,.visiting .exhibition-head{top:66px}.arrival .exhibition-head{top:19%}.arrival .exhibition-head .tour-start{position:static;margin-top:14px}.immersive .titles{display:block}.immersive .titles span{margin-top:4px}.immersive .control-bar{display:none}.immersive .tour-controls{bottom:69px}.immersive .touch-pad{bottom:69px}.immersive .enter-gallery{bottom:22%}.immersive .header-inner nav{gap:9px}}
 
 /* Caption that rises as the visitor steps into a work's viewing ring. */
+/* Travelling between detached spaces. The curtain says where you are going,
+   so the jump reads as a journey rather than a glitch. */
+.transit{position:absolute;inset:0;z-index:6;display:grid;place-items:center;text-align:center;background:#16150fee;color:#fff8ec;animation:transit-in .34s ease both}
+.transit.out{animation:transit-out .42s ease both}
+.transit .eyebrow{justify-content:center;color:#d8cdb4}
+.transit strong{display:block;margin:14px 0 6px;font:500 clamp(23px,3.4vw,38px)/1.3 var(--serif)}
+.transit small{display:block;font-size:14px;color:#ffffffa3}
+.transit-bar{display:block;width:min(210px,42vw);height:2px;margin:22px auto 0;background:#ffffff2b;overflow:hidden}
+.transit-bar i{display:block;height:100%;background:var(--accent);animation:transit-fill .78s cubic-bezier(.4,0,.2,1) both}
+@keyframes transit-in{from{opacity:0}to{opacity:1}}
+@keyframes transit-out{from{opacity:1}to{opacity:0}}
+@keyframes transit-fill{from{transform:translateX(-100%)}to{transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){.transit,.transit.out{animation-duration:.01s}.transit-bar i{animation:none}}
+
 /* The standing list of galleries. It is the index of the museum, so it stays
    on screen rather than living inside the floor-plan dialog. */
 .gallery-rail{position:absolute;left:18px;top:50%;transform:translateY(-50%);z-index:3;display:flex;flex-direction:column;gap:6px;width:206px}
@@ -69,7 +83,17 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
 .proximity.entrance img{width:40px;height:40px;border-radius:5px;object-fit:cover}
 .proximity.entrance>span{display:flex;flex-direction:column;gap:3px}
 .proximity.entrance em{font-style:normal;font-size:13px;color:#ffffffa8;border:1px dashed #ffffff4d;border-radius:30px;padding:6px 13px}
-@media(max-width:900px){.gallery-rail{display:none}}
+/* On a phone the rail is how you get around without the direction pad, so it
+   becomes a strip under the location tag rather than disappearing. The bottom
+   of a phone screen is already the map, the tools and the pad. */
+@media(max-width:900px){
+  .gallery-rail{top:56px;bottom:auto;left:0;right:0;width:auto;transform:none;flex-direction:row;gap:7px;padding:0 12px;overflow-x:auto;scrollbar-width:none}
+  .gallery-rail::-webkit-scrollbar{display:none}
+  .gallery-rail button{width:auto;flex:none;padding:5px 13px 5px 5px}
+  .gallery-rail small{display:none}
+  .gallery-rail img,.gallery-rail i{width:27px;height:27px}
+}
+@media(max-width:760px){.gallery-rail{top:104px}}
 .proximity{position:absolute;left:50%;bottom:26px;z-index:3;display:flex;align-items:center;gap:14px;padding:10px 12px 10px 18px;border-radius:40px;background:#1f1d18cc;backdrop-filter:blur(7px);border:1px solid #ffffff2e;color:#fff8ec;white-space:nowrap;opacity:0;transform:translate(-50%,14px);transition:opacity .34s ease,transform .34s cubic-bezier(.22,1,.36,1);pointer-events:none}
 .proximity.shown{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .proximity strong{font-size:16px;font-weight:600}

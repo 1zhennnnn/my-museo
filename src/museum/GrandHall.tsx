@@ -183,7 +183,10 @@ function Entrance({screen,portal,entry}:{screen:Screen;portal:Portal;entry:Entry
       <meshStandardMaterial color={screen.open?'#2a2a27':'#55534d'} roughness={.6}/>
     </mesh>)}
     {entry.cover&&<Cover screen={screen} url={entry.cover}/>}
-    {screen.open&&<>
+    {/* The doorway itself answers a tap, so a phone can visit the whole museum
+        without ever touching the direction pad. The screen around it does not:
+        tapping a wall should do nothing. */}
+    {screen.open&&<group userData={{portal:portal.id}}>
       {/* Light standing in the doorway: the cue that it leads somewhere. */}
       <mesh position={[portal.x,portal.base+portal.height/2,portal.z]} rotation={[0,portal.yaw,0]}>
         <planeGeometry args={[portal.width,portal.height]}/>
@@ -191,8 +194,9 @@ function Entrance({screen,portal,entry}:{screen:Screen;portal:Portal;entry:Entry
       </mesh>
       <pointLight position={[portal.x+nx*1.9,portal.base+portal.height*.55,portal.z+nz*1.9]}
         intensity={34} distance={10} color="#fff4e2"/>
-    </>}
-    <Sign portal={portal} entry={entry} arc={screen.radius} y={portal.base+portal.height+.78}/>
+      <Sign portal={portal} entry={entry} arc={screen.radius} y={portal.base+portal.height+.78}/>
+    </group>}
+    {!screen.open&&<Sign portal={portal} entry={entry} arc={screen.radius} y={portal.base+portal.height+.78}/>}
   </group>;
 }
 
@@ -249,7 +253,7 @@ function WallText({p,yaw=0,width,height,title,lines,dark=false}:{p:Vec3;yaw?:num
 // the gallery's own wall, which is the one thing in the room that is not a work.
 function ReturnDoor({portal:p}:{portal:Portal}){
   const half=p.width/2, jamb=.34;
-  return <group>
+  return <group userData={{portal:'return-'+p.id}}>
     {[-1,1].map(edge=><mesh key={edge} position={[p.x-.16,p.base+p.height/2,p.z+edge*(half+jamb/2)]}>
       <boxGeometry args={[.5,p.height,jamb]}/><meshStandardMaterial color="#efece4" roughness={.9}/></mesh>)}
     <mesh position={[p.x-.16,p.base+p.height+.2,p.z]}>

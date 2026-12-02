@@ -20,6 +20,8 @@ interface Controls {
   collection:Catalog; layout:Layout; onSlot?:(slot:SlotId)=>void; paused:boolean; station:Stop|null; reset:number;
   pad:React.RefObject<Set<Movement>>; jump?:Jump|null;
   onWork:(id:WorkId)=>void; onPose:(pose:Pose)=>void; onReady:()=>void;
+  /** Tapping a doorway goes through it, so a visit needs no walking at all. */
+  onPortal?:(id:string)=>void;
 }
 const keyMap: Record<string,Movement> = {
   ArrowUp:'forward', KeyW:'forward', ArrowDown:'back', KeyS:'back',
@@ -76,7 +78,10 @@ function Navigator(props:Controls & {plan:Building}){
     function cancel(){press=null;keys.current.clear();current.current.pad.current.clear();}
     function down(e:PointerEvent){
       if(current.current.paused||e.button!==0||press)return;
-      el.focus({preventScroll:true});el.setPointerCapture(e.pointerId);
+      el.focus({preventScroll:true});
+      // Capture keeps a drag alive outside the canvas, but losing it must not
+      // lose the press itself — a tap still has to register without it.
+      try{el.setPointerCapture(e.pointerId);}catch{}
       press={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,dragged:false};
     }
     // Dragging looks around: yaw on the rig, pitch on the camera, which is the
@@ -100,6 +105,7 @@ function Navigator(props:Controls & {plan:Building}){
       ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
       let obj:T.Object3D|null=ray.intersectObjects(scene.children,true)[0]?.object??null;
       while(obj){
+        if(obj.userData.portal && current.current.onPortal){current.current.onPortal(obj.userData.portal);break;}
         if(obj.userData.slot && current.current.onSlot){current.current.onSlot(obj.userData.slot);break;}
         if(obj.userData.work){current.current.onWork(obj.userData.work);break;}
         obj=obj.parent;

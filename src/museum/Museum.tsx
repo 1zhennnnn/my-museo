@@ -88,6 +88,13 @@ export default function Museum({layout,collection,startInside=false}:{
   const level=currentRoom?.floor??1;
   const location=currentRoom?.name??(inHall?'幻境大廳':currentZone(pose.x,pose.z));
   const [jump,setJump]=useState<Jump|null>(null);
+  // Travelling is a fade, not a cut: the visitor is told where they are going
+  // while the arrival is set up behind the curtain. `moving` blocks a second
+  // trip being started from inside the first — the portal test runs on every
+  // pose report, and the pose does not change until the jump lands.
+  const [transit,setTransit]=useState<{name:string;blurb?:string;out?:boolean}|null>(null);
+  const moving=useRef(false), timers=useRef<number[]>([]);
+  useEffect(()=>()=>{timers.current.forEach(clearTimeout);},[]);
   const stops=destinations(layout.rooms);
   // Every entrance described from the collection itself: the name it was given,
   // the first picture behind it and how many works are there. The doorway, the
@@ -95,14 +102,23 @@ export default function Museum({layout,collection,startInside=false}:{
   const facts=useMemo(()=>new Map(layout.rooms.map(room=>
     [room.id,entranceFacts(layout,collection,room)] as const)),[layout,collection]);
   const travel=useCallback((d:Destination)=>{
-    if(d.ready===false)return;
-    setJump(j=>({at:d.at,yaw:d.yaw,n:(j?.n??0)+1}));
-    setEntered(true);setAtEntrance(false);setStation(null);setPanel(null);setFromCatalog(false);
+    if(d.ready===false||moving.current)return;
+    moving.current=true;
+    setTransit({name:d.name,blurb:d.blurb});
+    setPanel(null);setFromCatalog(false);
+    timers.current.push(window.setTimeout(()=>{
+      setJump(j=>({at:d.at,yaw:d.yaw,n:(j?.n??0)+1}));
+      setEntered(true);setAtEntrance(false);setStation(null);
+      setTransit(t=>t&&{...t,out:true});
+      timers.current.push(window.setTimeout(()=>{
+        setTransit(null);moving.current=false;
+      },420));
+    },380));
   },[]);
   // Stepping into a portal carries you into that museum or exhibition. The
   // arrival point is deep inside the gallery, so this cannot re-trigger.
   useEffect(()=>{
-    if(!entered||panel||atEntrance||station!==null)return;
+    if(!entered||panel||atEntrance||station!==null||moving.current)return;
     const stops=destinations(layout.rooms);
     for(const p of portals(layout.rooms)){
       if(!p.open||Math.hypot(pose.x-p.x,pose.z-p.z)>2.1)continue;
@@ -127,6 +143,12 @@ export default function Museum({layout,collection,startInside=false}:{
     }
     return found;
   },[pose,layout.rooms,currentRoom]);
+  // Tapping a doorway is the same journey as walking into it.
+  const enterPortal=useCallback((id:string)=>{
+    if(id.startsWith('return-')){travel(hallReturn(layout.rooms,id.slice(7)));return;}
+    const stop=destinations(layout.rooms).find(d=>d.id===id);
+    if(stop)travel(stop);
+  },[layout.rooms,travel]);
   const frame=useRef<HTMLDivElement>(null),dialog=useRef<HTMLDialogElement>(null);
   const pad=useRef(new Set<Movement>());
   const close=useCallback(()=>{setPanel(p=>fromCatalog&&p&&p in collection?'catalog':null);setFromCatalog(false);},[fromCatalog]);
@@ -199,7 +221,7 @@ export default function Museum({layout,collection,startInside=false}:{
       </section>
       <div className="viewer-frame" ref={frame}>
         <div className="scene" onPointerDown={()=>setEntered(true)}>
-          <SceneBoundary onError={()=>setError(true)}><Viewer collection={collection} paused={!!panel||atEntrance} layout={layout} station={station===null?null:tour[station]} reset={reset} pad={pad} onWork={inspect} onPose={reportPose} onReady={onReady} jump={jump}/></SceneBoundary>
+          <SceneBoundary onError={()=>setError(true)}><Viewer collection={collection} paused={!!panel||atEntrance||!!transit} layout={layout} station={station===null?null:tour[station]} reset={reset} pad={pad} onWork={inspect} onPose={reportPose} onReady={onReady} jump={jump} onPortal={enterPortal}/></SceneBoundary>
         </div>
         <div className="scene-tag"><i/>{station===null?'自由漫遊':'依序導覽'} · {level}F · {location}</div>
         
@@ -243,6 +265,12 @@ export default function Museum({layout,collection,startInside=false}:{
         {ready&&!atEntrance&&station===null&&<div className={'proximity'+(nearItem&&!panel?' shown':'')} aria-live="polite">
           {nearItem&&<><strong>{nearItem.title}</strong><small>{nearItem.artist} · {nearItem.date}</small>
           <button className="tour-start" onClick={()=>inspect(nearItem.id)}>查看作品 <kbd>Enter</kbd></button></>}
+        </div>}
+        {transit&&<div className={'transit'+(transit.out?' out':'')} role="status">
+          <div><p className="eyebrow"><i/>TRAVELLING</p>
+            <strong>正在前往　{transit.name}</strong>
+            {transit.blurb&&<small>{transit.blurb}</small>}
+            <span className="transit-bar"><i/></span></div>
         </div>}
         {screenNote&&<button className="screen-note" onClick={()=>setScreenNote('')}>{screenNote} ×</button>}
         <dialog ref={dialog} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===e.currentTarget)close();}}>
