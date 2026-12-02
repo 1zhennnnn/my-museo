@@ -6,7 +6,7 @@ import { SceneBoundary } from './SceneBoundary';
 import { categories, type Catalog,type WorkId } from './collection';
 import { solidWalls,plinth,piers,zones,courtWalls,starWalls,currentZone } from './room';
 import { getSlots, paintingWidth, type Layout } from './exhibition';
-import {atrium,stairs,entrance,suites,museumPlan,contains,floorAt,destinations,type Destination,type Floor} from './building';
+import {atrium,stairs,entrance,suites,museumPlan,contains,floorAt,destinations,portals,type Destination,type Floor} from './building';
 import type {Jump,Movement,Pose} from './Viewer';
 
 const Viewer=dynamic(()=>import('./Viewer'),{ssr:false});
@@ -67,6 +67,18 @@ export default function Museum({layout,collection,startInside=false}:{
     setJump(j=>({at:d.at,yaw:d.yaw,n:(j?.n??0)+1}));
     setEntered(true);setAtEntrance(false);setStation(null);setPanel(null);setFromCatalog(false);
   },[]);
+  // Stepping into a portal carries you into that museum or exhibition. The
+  // arrival point is deep inside the gallery, so this cannot re-trigger.
+  useEffect(()=>{
+    if(!entered||panel||atEntrance||station!==null)return;
+    const stops=destinations(layout.rooms);
+    for(const p of portals(layout.rooms)){
+      if(floorAt(p.base)!==level)continue;
+      if(Math.hypot(pose.x-p.x,pose.z-p.z)>2.1)continue;
+      const stop=stops.find(d=>d.id===p.id);
+      if(stop){travel(stop);return;}
+    }
+  },[pose,level,entered,panel,atEntrance,station,layout.rooms,travel]);
   const frame=useRef<HTMLDivElement>(null),dialog=useRef<HTMLDialogElement>(null);
   const pad=useRef(new Set<Movement>());
   const close=useCallback(()=>{setPanel(p=>fromCatalog&&p&&p in collection?'catalog':null);setFromCatalog(false);},[fromCatalog]);

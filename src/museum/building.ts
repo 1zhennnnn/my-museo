@@ -23,15 +23,36 @@ export const roofY=13.2;
 export const entrance:Vec3=[(atrium.minX+atrium.maxX)/2,eyeHeight,atrium.maxZ-5.4];
 export const floorAt=(y:number):Floor=>y>=upperY-.12?2:1;
 export function contains(b:Bounds,x:number,z:number){return x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;}
+function bandRange(floor:Floor){
+  return {from:atrium.minZ+2, to:(floor===2?stairs.minZ:atrium.maxZ)-2};
+}
+/** The slice of the hub wall a gallery occupies, and the room behind it. */
 export function suites(rooms:GalleryRoom[]){
-  const counts={1:0,2:0};
   return rooms.map(room=>{
-    const maxX=atrium.minX-suite.width*counts[room.floor]++;
-    return {...room,base:room.floor===2?upperY:0,minX:maxX-suite.width,maxX,
-      minZ:suite.minZ,maxZ:suite.maxZ};
+    const row=rooms.filter(r=>r.floor===room.floor);
+    const i=row.indexOf(room), {from,to}=bandRange(room.floor);
+    const span=(to-from)/Math.max(row.length,1);
+    return {...room,base:room.floor===2?upperY:0,
+      minX:atrium.minX-suite.width,maxX:atrium.minX,
+      minZ:from+span*i,maxZ:from+span*(i+1)};
   });
 }
 export type Suite=ReturnType<typeof suites>[number];
+
+// The hub. Every museum or exhibition opens off the great hall through its own
+// portal, so adding a category adds a doorway rather than a new building — the
+// hall is the index, and nothing has to be laid out by hand.
+export interface Portal {
+  id:string; name:string; floor:Floor;
+  x:number; z:number; base:number; yaw:number; width:number; height:number;
+}
+export function portals(rooms:GalleryRoom[]):Portal[]{
+  return suites(rooms).map(g=>({
+    id:g.id,name:g.name,floor:g.floor,base:g.base,
+    x:atrium.minX+.22, z:(g.minZ+g.maxZ)/2, yaw:Math.PI/2,
+    width:Math.min(4.2,(g.maxZ-g.minZ)*.42), height:4.4,
+  }));
+}
 
 // Curved screens standing in the open hall, one per gallery. They divide the
 // space the way an exhibition does — you walk around them, not through doors.
@@ -76,7 +97,6 @@ function wallX(x:number,start:number,end:number,base:number,top:number){
 function wallZ(z:number,start:number,end:number,base:number,top:number){
   return box((start+end)/2,(base+top)/2,z,end-start,top-base,.2);
 }
-const doorA=-10.4,doorB=-7.5;
 export function museumPlan(rooms:GalleryRoom[]){
   const galleries=suites(rooms), walls:BoxSpec[]=[
     box(atrium.minX+9,1.65,0,7.5,3.3,.32),
@@ -86,17 +106,24 @@ export function museumPlan(rooms:GalleryRoom[]){
     wallX(atrium.maxX,1.65,atrium.maxZ,0,roofY),
     wallX(atrium.maxX,-1.65,1.65,3.6,roofY),
   ];
-  const partition=(x:number,start:number,end:number,base:number,top:number,open:boolean)=>{
-    if(!open){walls.push(wallX(x,start,end,base,top));return;}
-    walls.push(wallX(x,start,doorA,base,top),wallX(x,doorB,end,base,top),wallX(x,doorA,doorB,base+3.1,top));
-  };
   for(const floor of [1,2] as const){
     const base=floor===2?upperY:0,top=floor===2?roofY:upperY;
     const row=galleries.filter(g=>g.floor===floor);
-    partition(atrium.minX,atrium.minZ,atrium.maxZ,base,top,row.length>0);
-    row.forEach((g,i)=>{
-      walls.push(wallZ(g.minZ,g.minX,g.maxX,base,top),wallZ(g.maxZ,g.minX,g.maxX,base,top));
-      partition(g.minX,g.minZ,g.maxZ,base,top,i<row.length-1);
+    const doors=portals(rooms).filter(p=>p.floor===floor)
+      .map(p=>({from:p.z-p.width/2,to:p.z+p.width/2})).sort((a,b)=>a.from-b.from);
+    if(!doors.length) walls.push(wallX(atrium.minX,atrium.minZ,atrium.maxZ,base,top));
+    else {
+      let edge=atrium.minZ;
+      for(const d of doors){
+        if(d.from>edge) walls.push(wallX(atrium.minX,edge,d.from,base,top));
+        walls.push(wallX(atrium.minX,d.from,d.to,base+4.6,top));   // over the opening
+        edge=d.to;
+      }
+      if(edge<atrium.maxZ) walls.push(wallX(atrium.minX,edge,atrium.maxZ,base,top));
+    }
+    row.forEach(g=>{
+      walls.push(wallZ(g.minZ,g.minX,g.maxX,base,top),wallZ(g.maxZ,g.minX,g.maxX,base,top),
+        wallX(g.minX,g.minZ,g.maxZ,base,top));
     });
   }
   const guards=[
