@@ -6,7 +6,7 @@ import { SceneBoundary } from './SceneBoundary';
 import { categories, type Catalog,type WorkId } from './collection';
 import { solidWalls,plinth,piers,zones,courtWalls,starWalls,currentZone } from './room';
 import { getSlots, paintingWidth, type Layout } from './exhibition';
-import {atrium,stairs,entrance,suites,museumPlan,contains,floorAt,destinations,portals,type Destination,type Floor} from './building';
+import {atrium,stairs,entrance,suites,museumPlan,contains,floorAt,destinations,portals,returnPortals,type Destination,type Floor} from './building';
 import type {Jump,Movement,Pose} from './Viewer';
 
 const Viewer=dynamic(()=>import('./Viewer'),{ssr:false});
@@ -77,6 +77,12 @@ export default function Museum({layout,collection,startInside=false}:{
       if(Math.hypot(pose.x-p.x,pose.z-p.z)>2.1)continue;
       const stop=stops.find(d=>d.id===p.id);
       if(stop){travel(stop);return;}
+    }
+    // The spaces are detached, so the only way out of one is its return portal.
+    for(const p of returnPortals(layout.rooms)){
+      if(Math.hypot(pose.x-p.x,pose.z-p.z)>2.1)continue;
+      const hub=stops.find(d=>d.id==='atrium');
+      if(hub){travel(hub);return;}
     }
   },[pose,level,entered,panel,atEntrance,station,layout.rooms,travel]);
   const frame=useRef<HTMLDivElement>(null),dialog=useRef<HTMLDialogElement>(null);

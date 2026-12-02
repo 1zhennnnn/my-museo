@@ -1,5 +1,5 @@
 import { collection, isFlat, type Catalog, type Vec3, type WorkId } from './collection';
-import {atrium,openingRooms,screens,suite,suites,upperY,type GalleryRoom} from './building';
+import {atrium,openingRooms,screens,space,suites,upperY,type GalleryRoom} from './building';
 import {screenFace} from './screen';
 import { moonCourt, plinth, room, starGallery } from './room';
 
@@ -47,12 +47,12 @@ export function getSlots(rooms:GalleryRoom[]):Record<string,Slot>{
   }
   for(const g of suites(rooms)){
     const label=g.floor+'F '+g.name;
-    wall(g.id+'-a',label+' · 北牆 A',g.minX+suite.width*.28,g.base,g.minZ+.18,0);
-    wall(g.id+'-b',label+' · 北牆 B',g.minX+suite.width*.72,g.base,g.minZ+.18,0);
-    wall(g.id+'-c',label+' · 南牆',g.minX+suite.width*.5,g.base,g.maxZ-.18,Math.PI);
+    wall(g.id+'-a',label+' · 北牆 A',g.minX+space.width*.28,g.base,g.minZ+.18,0);
+    wall(g.id+'-b',label+' · 北牆 B',g.minX+space.width*.72,g.base,g.minZ+.18,0);
+    wall(g.id+'-c',label+' · 南牆',g.minX+space.width*.5,g.base,g.maxZ-.18,Math.PI);
     slots[g.id+'-stand']={name:label+' · 展示台',kind:'plinth',
-      center:[g.minX+suite.width/2,g.base+1.85,g.maxZ-3.6],yaw:0,
-      viewpoint:[g.minX+suite.width/2,g.base+1.68,g.maxZ-6.6]};
+      center:[g.minX+space.width*.3,g.base+1.85,(g.minZ+g.maxZ)/2],yaw:0,
+      viewpoint:[g.minX+space.width*.3+3.2,g.base+1.68,(g.minZ+g.maxZ)/2]};
   }
   return slots;
 }

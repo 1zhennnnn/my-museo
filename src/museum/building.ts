@@ -23,18 +23,20 @@ export const roofY=13.2;
 export const entrance:Vec3=[(atrium.minX+atrium.maxX)/2,eyeHeight,atrium.maxZ-5.4];
 export const floorAt=(y:number):Floor=>y>=upperY-.12?2:1;
 export function contains(b:Bounds,x:number,z:number){return x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;}
+// Each museum or exhibition is its own detached space. Nothing connects them:
+// they are parked far apart and reached only through the hall's portals. That
+// is what lets a category be added without finding room for it in a master
+// plan, and why two galleries can never share a wall or a corridor.
+export const space={width:26,depth:20,height:7.4,gap:120};
 function bandRange(floor:Floor){
   return {from:atrium.minZ+2, to:(floor===2?stairs.minZ:atrium.maxZ)-2};
 }
-/** The slice of the hub wall a gallery occupies, and the room behind it. */
 export function suites(rooms:GalleryRoom[]){
-  return rooms.map(room=>{
-    const row=rooms.filter(r=>r.floor===room.floor);
-    const i=row.indexOf(room), {from,to}=bandRange(room.floor);
-    const span=(to-from)/Math.max(row.length,1);
-    return {...room,base:room.floor===2?upperY:0,
-      minX:atrium.minX-suite.width,maxX:atrium.minX,
-      minZ:from+span*i,maxZ:from+span*(i+1)};
+  return rooms.map((room,index)=>{
+    const originX=space.gap*(index+2), originZ=space.gap*(index%3);
+    return {...room,base:0,
+      minX:originX,maxX:originX+space.width,
+      minZ:originZ,maxZ:originZ+space.depth};
   });
 }
 export type Suite=ReturnType<typeof suites>[number];
@@ -47,10 +49,27 @@ export interface Portal {
   x:number; z:number; base:number; yaw:number; width:number; height:number;
 }
 export function portals(rooms:GalleryRoom[]):Portal[]{
+  const out:Portal[]=[];
+  for(const floor of [1,2] as const){
+    const row=rooms.filter(r=>r.floor===floor);
+    if(!row.length)continue;
+    const {from,to}=bandRange(floor);
+    const span=(to-from)/row.length;
+    row.forEach((room,i)=>out.push({
+      id:room.id,name:room.name,floor,base:floor===2?upperY:0,
+      x:atrium.minX+.22, z:from+span*(i+.5), yaw:Math.PI/2,
+      width:Math.min(4.2,span*.5), height:4.4,
+    }));
+  }
+  return out;
+}
+
+/** The way back. Every detached space has one on its entry wall. */
+export function returnPortals(rooms:GalleryRoom[]):Portal[]{
   return suites(rooms).map(g=>({
-    id:g.id,name:g.name,floor:g.floor,base:g.base,
-    x:atrium.minX+.22, z:(g.minZ+g.maxZ)/2, yaw:Math.PI/2,
-    width:Math.min(4.2,(g.maxZ-g.minZ)*.42), height:4.4,
+    id:g.id,name:'返回中央大廳',floor:1,base:g.base,
+    x:g.maxX-.22, z:(g.minZ+g.maxZ)/2, yaw:-Math.PI/2,
+    width:4.2, height:4.4,
   }));
 }
 
@@ -83,7 +102,7 @@ export function destinations(rooms:GalleryRoom[]):Destination[]{
     {id:'upper',name:'上層展廊',floor:2,at:[atrium.minX+9,upperY,stairs.minZ-5],yaw:0},
   ];
   const rows=suites(rooms).map(g=>({
-    id:g.id,name:g.name,floor:g.floor,at:[g.minX+suite.width/2,g.base,g.maxZ-5.5] as Vec3,yaw:0,
+    id:g.id,name:g.name,floor:g.floor,at:[g.maxX-6,g.base,(g.minZ+g.maxZ)/2] as Vec3,yaw:Math.PI/2,
   }));
   return [...fixed,...rows];
 }
@@ -109,6 +128,7 @@ export function museumPlan(rooms:GalleryRoom[]){
   for(const floor of [1,2] as const){
     const base=floor===2?upperY:0,top=floor===2?roofY:upperY;
     const row=galleries.filter(g=>g.floor===floor);
+    void base;void top;
     const doors=portals(rooms).filter(p=>p.floor===floor)
       .map(p=>({from:p.z-p.width/2,to:p.z+p.width/2})).sort((a,b)=>a.from-b.from);
     if(!doors.length) walls.push(wallX(atrium.minX,atrium.minZ,atrium.maxZ,base,top));
@@ -122,8 +142,14 @@ export function museumPlan(rooms:GalleryRoom[]){
       if(edge<atrium.maxZ) walls.push(wallX(atrium.minX,edge,atrium.maxZ,base,top));
     }
     row.forEach(g=>{
-      walls.push(wallZ(g.minZ,g.minX,g.maxX,base,top),wallZ(g.maxZ,g.minX,g.maxX,base,top),
-        wallX(g.minX,g.minZ,g.maxZ,base,top));
+      const top2=g.base+space.height, gap=returnPortals(rooms).find(p=>p.id===g.id)!;
+      walls.push(
+        wallZ(g.minZ,g.minX,g.maxX,g.base,top2),
+        wallZ(g.maxZ,g.minX,g.maxX,g.base,top2),
+        wallX(g.minX,g.minZ,g.maxZ,g.base,top2),
+        wallX(g.maxX,g.minZ,gap.z-gap.width/2,g.base,top2),
+        wallX(g.maxX,gap.z+gap.width/2,g.maxZ,g.base,top2),
+        wallX(g.maxX,gap.z-gap.width/2,gap.z+gap.width/2,g.base+gap.height,top2));
     });
   }
   const guards=[
@@ -147,7 +173,8 @@ export function walkStep(p:{x:number;y:number;z:number},dx:number,dz:number,plan
     const x=p.x+(axis==='x'?step:0),z=p.z+(axis==='z'?step:0);
     let y=0;
     if(contains(stairs,x,z)) y=upperY*(stairs.maxZ-z)/(stairs.maxZ-stairs.minZ);
-    else if(p.y>upperY-.32 && (contains(atrium,x,z)&&z<=stairs.minZ || plan.galleries.some(g=>g.floor===2&&contains(g,x,z)))) y=upperY;
+    else if(plan.galleries.some(g=>contains(g,x,z))) y=0;
+    else if(p.y>upperY-.32 && contains(atrium,x,z) && z<=stairs.minZ) y=upperY;
     if(Math.abs(p.y-y)>.20)continue;
     // The sides of the flight have a continuous stringer and handrail.
     if(z>stairs.minZ+.09&&z<stairs.maxZ-.09 && [stairs.minX,stairs.maxX].some(edge=>Math.abs(x-edge)<.21))continue;

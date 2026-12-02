@@ -3,7 +3,7 @@ import {useMemo,useEffect} from 'react';
 import {useLoader} from '@react-three/fiber';
 import * as T from 'three';
 import type {Vec3} from './collection';
-import {atrium,portals,roofY,screens,stairs,suite,upperY,type Building,type Portal} from './building';
+import {atrium,portals,returnPortals,roofY,screens,space,stairs,upperY,type Building,type Portal} from './building';
 import {screenSegments} from './screen';
 import type {BoxSpec} from './room';
 
@@ -26,19 +26,19 @@ function CurvedScreen({spec}:{spec:ReturnType<typeof screens>[number]}){
 
 // A portal into one museum or exhibition. The glow is the cue that it leads
 // somewhere; walking into it carries the visitor through.
-function Doorway({portal:p}:{portal:Portal}){
-  const half=p.width/2, jamb=.34;
+function Doorway({portal:p,mirrored=false}:{portal:Portal;mirrored?:boolean}){
+  const half=p.width/2, jamb=.34, side=mirrored?-1:1;
   // The wall runs along z here, so the opening spans z and faces +x.
   return <group>
-    {[-1,1].map(side=><mesh key={side} position={[p.x+.16,p.base+p.height/2,p.z+side*(half+jamb/2)]}>
+    {[-1,1].map(edge=><mesh key={edge} position={[p.x+side*.16,p.base+p.height/2,p.z+edge*(half+jamb/2)]}>
       <boxGeometry args={[.5,p.height,jamb]}/><meshStandardMaterial color="#efece4" roughness={.9}/></mesh>)}
-    <mesh position={[p.x+.16,p.base+p.height+.2,p.z]}>
+    <mesh position={[p.x+side*.16,p.base+p.height+.2,p.z]}>
       <boxGeometry args={[.5,.44,p.width+jamb*2]}/><meshStandardMaterial color="#efece4" roughness={.9}/></mesh>
-    <mesh position={[p.x+.02,p.base+p.height/2,p.z]} rotation={[0,Math.PI/2,0]}>
+    <mesh position={[p.x+side*.02,p.base+p.height/2,p.z]} rotation={[0,Math.PI/2,0]}>
       <planeGeometry args={[p.width,p.height]}/>
       <meshBasicMaterial color="#fff6e4" toneMapped={false} transparent opacity={.93}/></mesh>
-    <pointLight position={[p.x+1.5,p.base+p.height*.6,p.z]} intensity={26} distance={9} color="#fff1da"/>
-    <WallText p={[p.x+.2,p.base+p.height+.95,p.z]} yaw={Math.PI/2} width={p.width+.6} height={1.15}
+    <pointLight position={[p.x+side*1.5,p.base+p.height*.6,p.z]} intensity={26} distance={9} color="#fff1da"/>
+    <WallText p={[p.x+side*.2,p.base+p.height+.95,p.z]} yaw={side>0?Math.PI/2:-Math.PI/2} width={p.width+.6} height={1.15}
       title={p.name} lines={[p.floor+'F  /  GALLERY']}/>
   </group>;
 }
@@ -107,13 +107,14 @@ export function GrandHall({plan}:{plan:Building}){
     <pointLight position={[hallX,roofY-5,hallZ+4]} intensity={190} distance={42} color="#fff0da"/>
     {screens(plan.galleries).map(s=><CurvedScreen key={s.id} spec={s}/>)}
     {portals(plan.galleries).map(p=><Doorway key={p.id} portal={p}/>)}
+    {returnPortals(plan.galleries).map(p=><Doorway key={'back-'+p.id} portal={p} mirrored/>)}
     {plan.galleries.map(g=><group key={g.id}>
-      <Timber x={g.minX+suite.width/2} z={(g.minZ+g.maxZ)/2} y={g.base+.003} w={suite.width} d={g.maxZ-g.minZ}/>
-      <Block p={[g.minX+suite.width/2,g.base+upperY-1.62,(g.minZ+g.maxZ)/2]} s={[suite.width,.16,g.maxZ-g.minZ]} color="#eeeae2"/>
-      <Block p={[g.minX+suite.width/2,g.base+upperY-1.78,g.minZ+2.6]} s={[suite.width*.78,.04,.055]} color="#484945"/>
-      {[.28,.72].map(f=><mesh key={f} position={[g.minX+suite.width*f,g.base+upperY-1.92,g.minZ+2.6]} rotation={[.66,0,0]}>
+      <Timber x={(g.minX+g.maxX)/2} z={(g.minZ+g.maxZ)/2} y={g.base+.003} w={space.width} d={g.maxZ-g.minZ}/>
+      <Block p={[(g.minX+g.maxX)/2,g.base+space.height,(g.minZ+g.maxZ)/2]} s={[space.width,.16,g.maxZ-g.minZ]} color="#eeeae2"/>
+      <Block p={[(g.minX+g.maxX)/2,g.base+space.height-1.5,g.minZ+2.6]} s={[space.width*.78,.04,.055]} color="#484945"/>
+      {[.28,.72].map(f=><mesh key={f} position={[g.minX+space.width*f,g.base+space.height-1.64,g.minZ+2.6]} rotation={[.66,0,0]}>
         <cylinderGeometry args={[.075,.095,.2,12]}/><meshStandardMaterial color="#41413b"/></mesh>)}
-      <pointLight position={[g.minX+suite.width/2,g.base+upperY-2.3,(g.minZ+g.maxZ)/2]} intensity={46} distance={20} color="#fff2dc"/>
+      <pointLight position={[(g.minX+g.maxX)/2,g.base+space.height-2,(g.minZ+g.maxZ)/2]} intensity={120} distance={34} color="#fff2dc"/>
       <WallText p={[g.maxX+.115,g.base+1.59,g.minZ+2.2]} yaw={Math.PI/2} width={.84} height={.38} title={g.name} lines={[g.floor+'F  /  GALLERY']}/>
     </group>)}
   </group>;
