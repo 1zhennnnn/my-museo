@@ -1,5 +1,6 @@
 import { collection, isFlat, type Catalog, type Vec3, type WorkId } from './collection';
-import {atrium,openingRooms,suite,suites,upperY,type GalleryRoom} from './building';
+import {atrium,openingRooms,screens,suite,suites,upperY,type GalleryRoom} from './building';
+import {screenFace} from './screen';
 import { moonCourt, plinth, room, starGallery } from './room';
 
 export type SlotId = string;
@@ -31,6 +32,19 @@ export function getSlots(rooms:GalleryRoom[]):Record<string,Slot>{
   wall('foyer-pair','1F 序廳小幅展位',westWall+5.5,0,7.5,Math.PI/2);
   wall('salon','2F 樓梯藝廊',atrium.minX+13,upperY,northWall,0);
   wall('foyer-side','1F 大廳北牆',atrium.minX+5,0,northWall,0);
+  // Each curved screen carries two hanging positions per face.
+  for(const screen of screens(rooms)){
+    const label=screen.floor+'F '+screen.name;
+    for(const [key,fraction,back,side] of [
+      ['fa',.28,false,'屏風正面 左'],['fb',.72,false,'屏風正面 右'],
+      ['ba',.28,true,'屏風背面 左'],['bb',.72,true,'屏風背面 右'],
+    ] as const){
+      const face=screenFace(screen,fraction,back);
+      slots[screen.id+'-'+key]={name:label+' · '+side,kind:'wall',
+        center:[face.x,screen.base+1.95,face.z],yaw:face.yaw,
+        viewpoint:[face.x+Math.sin(face.yaw)*3.4,screen.base+1.68,face.z+Math.cos(face.yaw)*3.4]};
+    }
+  }
   for(const g of suites(rooms)){
     const label=g.floor+'F '+g.name;
     wall(g.id+'-a',label+' · 北牆 A',g.minX+suite.width*.28,g.base,g.minZ+.18,0);

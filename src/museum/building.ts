@@ -1,5 +1,6 @@
 import {courtWalls,solidWalls,starWalls,piers,plinth,footprint,eyeHeight,type Bounds,type BoxSpec} from './room';
 import type { Vec3 } from './collection';
+import {screenFootprints,type ScreenSpec} from './screen';
 
 export type Floor = 1|2;
 // A gallery presents one museum, or one exhibition within it — the division
@@ -31,6 +32,21 @@ export function suites(rooms:GalleryRoom[]){
   });
 }
 export type Suite=ReturnType<typeof suites>[number];
+
+// Curved screens standing in the open hall, one per gallery. They divide the
+// space the way an exhibition does — you walk around them, not through doors.
+export function screens(rooms:GalleryRoom[]):(ScreenSpec&{id:string;name:string;floor:Floor})[]{
+  const counts:Record<Floor,number>={1:0,2:0};
+  const perFloor=(f:Floor)=>rooms.filter(r=>r.floor===f).length;
+  return rooms.map(room=>{
+    const total=perFloor(room.floor), i=counts[room.floor]++;
+    const left=atrium.minX+9, right=atrium.maxX-9;
+    const x=total<2?(left+right)/2:left+(right-left)*(i/(total-1));
+    return {id:room.id,name:room.name,floor:room.floor,
+      x,z:room.floor===2?stairs.minZ-7:-2,base:room.floor===2?upperY:0,
+      facing:0,radius:7,span:1.5,height:4.2,thickness:.36};
+  });
+}
 // Jump destinations. The fixed areas are listed once; gallery suites are
 // derived from the room data, so a gallery added in the studio appears here —
 // and in the floor plan — with no further wiring. `at` is a floor-level rig
@@ -88,9 +104,10 @@ export function museumPlan(rooms:GalleryRoom[]){
     box((stairs.maxX+atrium.maxX)/2,upperY+.53,stairs.minZ,atrium.maxX-stairs.maxX,1.06,.09),
   ];
   const pedestals=galleries.map(g=>box(g.minX+suite.width/2,g.base+.465,g.maxZ-3.6,1.48,.93,1.48));
-  const obstacles=[...solidWalls,...courtWalls,...starWalls,...piers,plinth,...walls,...guards,...pedestals].map(b=>({
+  const screenBoxes=screens(rooms).flatMap(s=>screenFootprints(s));
+  const obstacles=[...[...solidWalls,...courtWalls,...starWalls,...piers,plinth,...walls,...guards,...pedestals].map(b=>({
     ...footprint(b),bottom:b.center[1]-b.size[1]/2,top:b.center[1]+b.size[1]/2,
-  }));
+  })),...screenBoxes];
   return {galleries,walls,guards,obstacles};
 }
 export type Building=ReturnType<typeof museumPlan>;

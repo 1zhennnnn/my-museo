@@ -3,12 +3,27 @@ import {useMemo,useEffect} from 'react';
 import {useLoader} from '@react-three/fiber';
 import * as T from 'three';
 import type {Vec3} from './collection';
-import {atrium,roofY,stairs,suite,upperY,type Building} from './building';
+import {atrium,roofY,screens,stairs,suite,upperY,type Building} from './building';
+import {screenSegments} from './screen';
 import type {BoxSpec} from './room';
 
 function Block({p,s,color='#eeeae0',metal=false}:{p:Vec3;s:Vec3;color?:string;metal?:boolean}){
   return <mesh position={p} receiveShadow castShadow><boxGeometry args={s}/><meshStandardMaterial color={color} roughness={metal?.37:.82} metalness={metal?.65:0}/></mesh>;
 }
+// A curved screen, drawn from the same facets that form its collision boxes
+// so nothing blocks the visitor where there is no wall to see.
+function CurvedScreen({spec}:{spec:ReturnType<typeof screens>[number]}){
+  const facets=useMemo(()=>screenSegments(spec,16),[spec]);
+  return <group>
+    {facets.map((f,i)=><mesh key={i} position={f.center} rotation={[0,f.yaw,0]} castShadow receiveShadow>
+      <boxGeometry args={f.size}/><meshStandardMaterial color="#f2efe8" roughness={.93}/>
+    </mesh>)}
+    {facets.map((f,i)=><mesh key={'cap'+i} position={[f.center[0],spec.base+spec.height+.03,f.center[2]]} rotation={[0,f.yaw,0]}>
+      <boxGeometry args={[f.size[0]+.07,.06,f.size[2]]}/><meshStandardMaterial color="#e3dfd4" roughness={.85}/>
+    </mesh>)}
+  </group>;
+}
+
 export function Timber({x,z,y=0,w,d}:{x:number;z:number;y?:number;w:number;d:number}){
   const originals=useLoader(T.TextureLoader,['/materials/oak.jpg','/materials/oak-normal.jpg']);
   const [map,normal]=useMemo(()=>originals.map((t,i)=>{
@@ -71,6 +86,7 @@ export function GrandHall({plan}:{plan:Building}){
     <WallText p={[atrium.minX+.12,2.05,atrium.maxZ-9]} yaw={Math.PI/2} width={7.8} height={3.5} title="光與形之間" lines={['BETWEEN LIGHT & FORM','1F　繪畫、雕塑與館藏','2F　版畫與特展','沿中央階梯前往樓上展廊。']} dark/>
     <WallText p={[hallX-3,upperY-1,stairs.minZ+.18]} width={2.8} height={.96} title="二樓展廊" lines={['UPPER GALLERIES']}/>
     <pointLight position={[hallX,roofY-5,hallZ+4]} intensity={190} distance={42} color="#fff0da"/>
+    {screens(plan.galleries).map(s=><CurvedScreen key={s.id} spec={s}/>)}
     {plan.galleries.map(g=><group key={g.id}>
       <Timber x={g.minX+suite.width/2} z={(g.minZ+g.maxZ)/2} y={g.base+.003} w={suite.width} d={g.maxZ-g.minZ}/>
       <Block p={[g.minX+suite.width/2,g.base+upperY-1.62,(g.minZ+g.maxZ)/2]} s={[suite.width,.16,g.maxZ-g.minZ]} color="#eeeae2"/>
