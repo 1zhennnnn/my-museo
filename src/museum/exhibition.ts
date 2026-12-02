@@ -1,6 +1,6 @@
 import { collection, isFlat, type Catalog, type Vec3, type WorkId } from './collection';
 import {atrium,openingRooms,suite,suites,upperY,type GalleryRoom} from './building';
-import { plinth } from './room';
+import { moonCourt, plinth, room, starGallery } from './room';
 
 export type SlotId = string;
 export type Frame = 'wood' | 'dark' | 'none';
@@ -11,12 +11,14 @@ export interface Slot {
   yaw: number;
   viewpoint: Vec3;
 }
+// Pinned to the walls they hang on, so the wing can be re-proportioned in
+// room.ts without the works drifting off the plaster.
 const baseSlots: Record<SlotId, Slot> = {
-  north: {name:'北牆主展位', kind:'wall', center:[-1.45,2,-5.32], yaw:0, viewpoint:[-1.45,1.68,-1.65]},
-  east: {name:'東牆內側', kind:'wall', center:[5.42,1.93,-.9], yaw:-Math.PI/2, viewpoint:[2.25,1.68,-.9]},
-  entry: {name:'東牆入口側', kind:'wall', center:[5.42,1.93,3.05], yaw:-Math.PI/2, viewpoint:[2.25,1.68,3.05]},
-  lunar: {name:'西展廳西壁',kind:'wall',center:[-18.81,1.9,2.5],yaw:Math.PI/2,viewpoint:[-15.6,1.68,2.5]},
-  stars: {name:'連拱畫廊北壁',kind:'wall',center:[0,1.9,-14.31],yaw:0,viewpoint:[0,1.68,-11]},
+  north: {name:'北牆主展位', kind:'wall', center:[-2.3,2,room.minZ+.18], yaw:0, viewpoint:[-2.3,1.68,room.minZ+3.9]},
+  east: {name:'東牆內側', kind:'wall', center:[room.maxX-.18,1.93,-1.45], yaw:-Math.PI/2, viewpoint:[room.maxX-3.9,1.68,-1.45]},
+  entry: {name:'東牆入口側', kind:'wall', center:[room.maxX-.18,1.93,4.9], yaw:-Math.PI/2, viewpoint:[room.maxX-3.9,1.68,4.9]},
+  lunar: {name:'西展廳西壁',kind:'wall',center:[moonCourt.minX+.19,1.9,4],yaw:Math.PI/2,viewpoint:[moonCourt.minX+3.9,1.68,4]},
+  stars: {name:'連拱畫廊北壁',kind:'wall',center:[0,1.9,starGallery.minZ+.19],yaw:0,viewpoint:[0,1.68,starGallery.minZ+4.2]},
   plinth: {name:'中央展示台', kind:'plinth', center:[plinth.center[0],1.85,plinth.center[2]], yaw:0, viewpoint:[2.85,1.68,2.4]},
 };
 export function getSlots(rooms:GalleryRoom[]):Record<string,Slot>{
@@ -90,9 +92,6 @@ function record(value: unknown): value is Record<string,unknown> {
 function inRange(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 }
-function equalPoint(value: unknown, point: Vec3) {
-  return Array.isArray(value) && value.length === 3 && value.every((n,i) => n === point[i]);
-}
 // Only the fixed room's verified viewpoints may be saved in this version.
 export function parseLayout(value: unknown,catalog:Catalog,legacy=false): Layout | null {
   if(!record(value)||!Array.isArray(value.placements)||!Array.isArray(value.tour))return null;
@@ -123,9 +122,10 @@ export function parseLayout(value: unknown,catalog:Catalog,legacy=false): Layout
     if (!record(item)) return null;
     const placement = placements.find(p => p.work === item.work);
     if (!placement || tour.some(s => s.work === item.work)) return null;
-    const stop = makeStop(placement,slots);
-    if (!equalPoint(item.position,stop.position) || !equalPoint(item.target,stop.target)) return null;
-    tour.push(stop);
+    // A stop is derived from its placement, so it is regenerated rather than
+    // trusted. Incoming coordinates are ignored entirely — which is both safer
+    // than checking them and survives the gallery being re-proportioned.
+    tour.push(makeStop(placement,slots));
   }
   return {rooms,placements,tour};
 }

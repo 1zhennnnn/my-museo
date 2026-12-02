@@ -11,7 +11,7 @@ export const openingRooms:GalleryRoom[]=[
 // Everything below derives from these, so the building can be re-proportioned
 // here rather than by hunting coordinates through the geometry.
 // atrium.maxX is fixed at -19 because that is where the original wing joins.
-export const atrium:Bounds={minX:-57,maxX:-19,minZ:-19,maxZ:17};
+export const atrium:Bounds={minX:-68.4,maxX:-30.4,minZ:-19,maxZ:17};
 export const suite={width:17,minZ:-19,maxZ:-4.5};
 export const stairs={minX:-31.5,maxX:-25.5,minZ:-4.5,maxZ:9.5,count:34};
 export const upperY=6;

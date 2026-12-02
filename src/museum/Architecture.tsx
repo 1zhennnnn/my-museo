@@ -144,7 +144,7 @@ function ArchWindow({z}:{z:number}) {
     }
     pts.push(new T.Vector3(.89,0,0));return {shape,pts};
   },[]);
-  return <group position={[-5.474,.93,z]} rotation={[0,Math.PI/2,0]}>
+  return <group position={[-8.758,.93,z]} rotation={[0,Math.PI/2,0]}>
     <mesh><shapeGeometry args={[outline.shape]}/><meshBasicMaterial color="#ffecd2" toneMapped={false}/></mesh>
     {outline.pts.slice(1).map((p,i)=>{
       const prev=outline.pts[i],diff=p.clone().sub(prev);
@@ -157,9 +157,9 @@ function ArchWindow({z}:{z:number}) {
   </group>;
 }
 function Arcade(){
-  const bays=useMemo(()=>[[-5.5,-3.49],[-3.07,3.07],[3.49,5.5]].map(([left,right])=>{
+  const bays=useMemo(()=>[[-8.8,-5.58],[-4.91,4.91],[5.58,8.8]].map(([left,right])=>{
     const half=(right-left)/2, center=(left+right)/2;
-    const spring=2.56,rise=Math.min(1.45,half);
+    const spring=2.56,rise=Math.min(2.32,half);
     const shape=new T.Shape();
     shape.moveTo(left,room.height);shape.lineTo(left,spring);
     for(let i=0;i<=48;i++){
@@ -216,27 +216,27 @@ export function Architecture({layout,editing,plan}:{layout:Layout;editing:boolea
       shadow-camera-left={-8} shadow-camera-right={8} shadow-camera-top={8} shadow-camera-bottom={-8} shadow-normalBias={.022} shadow-bias={-.00015}/>
     <pointLight position={[1.9,3.4,-2.6]} color="#ffdda9" intensity={13} distance={10}/>
     <GrandHall plan={plan}/><Wings/><Arcade/>
-    <Timber x={0} z={1.15} w={11.42} d={13.6}/>
-    <Block p={[0,room.height+.08,1.15]} s={[11.42,.16,13.6]} map={plaster}/>
+    <Timber x={0} z={1.84} w={18.27} d={21.76}/>
+    <Block p={[0,room.height+.08,1.84]} s={[18.27,.16,21.76]} map={plaster}/>
     {[...solidWalls,lintel].map((b,i)=><Block key={i} p={b.center} s={b.size} map={plaster}/>)}
-    {[-3.65,2.95].map(z=><ArchWindow key={z} z={z}/>)}
-    {[-4.48,-1.48,1.52,4.52].map(z=><group key={z}>
-      <Block p={[0,room.height-.15,z]} s={[11.18,.30,.19]} color="#d7d4cc"/>
-      <Block p={[0,room.height-.33,z]} s={[11.18,.06,.27]} color="#e8e5df"/>
+    {[-5.84,0,4.72].map(z=><ArchWindow key={z} z={z}/>)}
+    {[-7.17,-2.37,2.43,7.23].map(z=><group key={z}>
+      <Block p={[0,room.height-.15,z]} s={[17.89,.30,.19]} color="#d7d4cc"/>
+      <Block p={[0,room.height-.33,z]} s={[17.89,.06,.27]} color="#e8e5df"/>
     </group>)}
     {[-1,1].map(sign=><group key={sign}>
-      {sign>0 ? <Block p={[sign*5.44,.13,0]} s={[.14,.26,11]} color="#bcae95"/> :
-        [-3.6,3.6].map(z=><Block key={z} p={[-5.44,.13,z]} s={[.14,.26,3.8]} color="#bcae95"/>)}
-      <Block p={[sign*5.43,room.height-.45,0]} s={[.18,.13,11]} color="#c6b79e"/>
-      <Block p={[sign*5.4,room.height-.52,0]} s={[.22,.045,11]} color="#e9dcc6"/>
+      {sign>0 ? <Block p={[sign*8.70,.13,0]} s={[.14,.26,17.6]} color="#bcae95"/> :
+        [-5.76,5.76].map(z=><Block key={z} p={[-8.70,.13,z]} s={[.14,.26,6.08]} color="#bcae95"/>)}
+      <Block p={[sign*8.69,room.height-.45,0]} s={[.18,.13,17.6]} color="#c6b79e"/>
+      <Block p={[sign*8.64,room.height-.52,0]} s={[.22,.045,17.6]} color="#e9dcc6"/>
     </group>)}
-    <Block p={[-2.075,.13,-5.32]} s={[7.05,.26,.14]} color="#baad97"/>
-    <Block p={[5.125,.13,-5.32]} s={[.95,.26,.14]} color="#baad97"/>
-    <Block p={[0,room.height-.45,-5.32]} s={[11.15,.12,.17]} color="#bdae93"/>
-    <mesh position={[0,room.height-.015,1.05]} rotation={[Math.PI/2,0,0]}>
-      <planeGeometry args={[3.4,5.7]}/><meshBasicMaterial color="#fff9ed" toneMapped={false}/>
+    <Block p={[-3.32,.13,-8.62]} s={[11.28,.26,.14]} color="#baad97"/>
+    <Block p={[8.20,.13,-8.62]} s={[1.52,.26,.14]} color="#baad97"/>
+    <Block p={[0,room.height-.45,-8.62]} s={[17.84,.12,.17]} color="#bdae93"/>
+    <mesh position={[0,room.height-.015,1.68]} rotation={[Math.PI/2,0,0]}>
+      <planeGeometry args={[5.44,9.12]}/><meshBasicMaterial color="#fff9ed" toneMapped={false}/>
     </mesh>
-    {[-1.7,0,1.7].map(x=><Block key={x} p={[x,room.height-.05,1.05]} s={[.045,.05,5.72]} color="#a5a39c"/>)}
+    {[-2.72,0,2.72].map(x=><Block key={x} p={[x,room.height-.05,1.68]} s={[.045,.05,9.15]} color="#a5a39c"/>)}
     {layout.placements.map(p=><PictureLight key={'light-'+p.slot} slot={slots[p.slot]}/>)}
     {layout.placements.filter(p=>slots[p.slot].kind==='wall').map(p=><Painting key={p.work} item={p}/>)}
     {editing && slotIds.filter(id=>slots[id].kind==='wall' && !layout.placements.some(p=>p.slot===id)).map(id=>
