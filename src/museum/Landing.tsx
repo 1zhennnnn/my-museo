@@ -61,7 +61,7 @@ export default function Landing({collection,count,onEnter}:{
           <span key={i} style={{animationDelay:`${.22+i*.085}s`}}>{c}</span>)}
       </h1>
       <p className="landing-sub" lang="en">Between Light &amp; Form</p>
-      <p className="landing-meta">常設展覽　·　兩層樓展廳　·　{count} 件展品</p>
+      <p className="landing-meta">常設展覽　·　幻境大廳與個別展間　·　{count} 件展品</p>
       <div className="landing-actions">
         <button className="landing-enter" onClick={enter}>
           <Icon name="walk" size={19}/>進入博物館
@@ -71,7 +71,7 @@ export default function Landing({collection,count,onEnter}:{
     </main>
 
     <footer className="landing-foot">
-      <span>WASD 行走　·　拖曳環視　·　雙擊地面移動</span>
+      <span>WASD 行走　·　拖曳環視　·　走進門洞進入展間</span>
       <span>需支援 WebGL 2 的瀏覽器</span>
     </footer>
   </div>;

@@ -1,6 +1,6 @@
 import {courtWalls,solidWalls,starWalls,piers,plinth,footprint,eyeHeight,type Bounds,type BoxSpec} from './room';
 import type { Vec3 } from './collection';
-import {screenFootprints,type ScreenSpec} from './screen';
+import {openingHalf,screenFootprints,type ScreenSpec} from './screen';
 
 export type Floor = 1|2;
 // A gallery presents one museum, or one exhibition within it — the division
@@ -24,27 +24,39 @@ export const openingRooms:GalleryRoom[]=[
   {id:'sculpture',name:'我的雕塑展',exhibition:'我的雕塑展',floor:1,
    placeholder:true,blurb:'示範分類 · 尚未建置'},
 ];
-// Gallery proportions, after a real modern museum: a wide atrium with a long
-// run of stairs, and suites big enough to stand back from a large canvas.
-// Everything below derives from these, so the building can be re-proportioned
-// here rather than by hunting coordinates through the geometry.
-// atrium.maxX is fixed at -19 because that is where the original wing joins.
-export const atrium:Bounds={minX:-68.4,maxX:-30.4,minZ:-19,maxZ:17};
-export const suite={width:17,minZ:-19,maxZ:-4.5};
-export const stairs={minX:-31.5,maxX:-25.5,minZ:-4.5,maxZ:9.5,count:34};
-export const upperY=6;
-export const roofY=13.2;
-export const entrance:Vec3=[(atrium.minX+atrium.maxX)/2,eyeHeight,atrium.maxZ-5.4];
-export const floorAt=(y:number):Floor=>y>=upperY-.12?2:1;
+
+// THE HALL. Not a room: a standing platform in open mist, with no walls and no
+// upper storey. The edge of the floor is the edge of the space, and everything
+// on it is either a screen or a way out of it. It is parked far from the
+// original wing so nothing of that building is ever in view from here.
+export const hall={cx:0,cz:-300,base:0};
+/** The chord a screen takes up, and the clear space wanted between two. */
+const screenArc=8.2, screenChord=2*screenArc*Math.sin(.78), apron=7.5;
+/**
+ * The ring the entrances stand on. It opens out as categories are added, so
+ * two screens never crowd each other however many museums the visitor keeps —
+ * and the platform is always that ring plus an apron of open floor, which is
+ * what lets the edge of the stone be seen against the mist.
+ */
+export function hallReach(rooms:GalleryRoom[]){
+  const n=rooms.length||1, step=2*Math.PI/Math.max(n,5);
+  return Math.max(14,screenChord*1.35/step);
+}
+export function hallOf(rooms:GalleryRoom[]){
+  return {...hall,radius:hallReach(rooms)+apron};
+}
+export type Hall=ReturnType<typeof hallOf>;
+/** Where a visit begins: on the platform, looking across it at the entrances. */
+export function hallEntry(rooms:GalleryRoom[]):Vec3{
+  const h=hallOf(rooms);return [h.cx,eyeHeight,h.cz+h.radius*.40];
+}
 export function contains(b:Bounds,x:number,z:number){return x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;}
+
 // Each museum or exhibition is its own detached space. Nothing connects them:
 // they are parked far apart and reached only through the hall's portals. That
 // is what lets a category be added without finding room for it in a master
 // plan, and why two galleries can never share a wall or a corridor.
 export const space={width:26,depth:20,height:7.4,gap:120};
-function bandRange(floor:Floor){
-  return {from:atrium.minZ+2, to:(floor===2?stairs.minZ:atrium.maxZ)-2};
-}
 export function suites(rooms:GalleryRoom[]){
   return rooms.map((room,index)=>{
     const originX=space.gap*(index+2), originZ=space.gap*(index%3);
@@ -55,70 +67,90 @@ export function suites(rooms:GalleryRoom[]){
 }
 export type Suite=ReturnType<typeof suites>[number];
 
-// The hub. Every museum or exhibition opens off the great hall through its own
-// portal, so adding a category adds a doorway rather than a new building — the
-// hall is the index, and nothing has to be laid out by hand.
+// The entrances fan out around the platform, each one its own screen. The fan
+// is centred on the far side from the arrival point, and closes into a full
+// ring as categories are added — which is the whole point of the hub: a new
+// museum or exhibition takes a place in the ring, not a place in a floor plan.
+function fan(rooms:GalleryRoom[]){
+  const n=rooms.length||1, step=2*Math.PI/Math.max(n,5);
+  return rooms.map((room,i)=>({room,angle:Math.PI+(i-(n-1)/2)*step,step}));
+}
+export const portalWidth=3.8, portalHeight=4.3, screenHeight=6.4;
+
+// Curved screens standing on the platform, one per museum or exhibition. The
+// concave face looks back at the visitor, and the one that leads somewhere has
+// a doorway cut through its middle.
+export type Screen=ScreenSpec&{id:string;name:string;floor:Floor;open:boolean;blurb?:string};
+export function screens(rooms:GalleryRoom[]):Screen[]{
+  const h=hallOf(rooms), reach=hallReach(rooms);
+  return fan(rooms).map(({room,angle,step})=>{
+    // Wide enough to stand in front of, never wide enough to touch its neighbour.
+    const chord=Math.min(screenChord,step*reach*.78);
+    return {id:room.id,name:room.name,floor:room.floor,blurb:room.blurb,
+      open:!room.placeholder,
+      x:h.cx+Math.sin(angle)*reach, z:h.cz+Math.cos(angle)*reach, base:h.base,
+      facing:angle+Math.PI, radius:screenArc,
+      span:2*Math.asin(Math.min(.96,chord/(2*screenArc))),
+      height:screenHeight, thickness:.56};
+  });
+}
+
+// A portal is the doorway in one screen. Walking into it carries the visitor
+// into that museum or exhibition; the hall is the index, so adding a category
+// adds a doorway rather than a new building.
 export interface Portal {
   id:string; name:string; floor:Floor;
   x:number; z:number; base:number; yaw:number; width:number; height:number;
+  /** False for an entrance that is shown but not yet built. */
+  open:boolean;
+  blurb?:string;
 }
 export function portals(rooms:GalleryRoom[]):Portal[]{
-  const out:Portal[]=[];
-  for(const floor of [1,2] as const){
-    const row=rooms.filter(r=>r.floor===floor);
-    if(!row.length)continue;
-    const {from,to}=bandRange(floor);
-    const span=(to-from)/row.length;
-    row.forEach((room,i)=>out.push({
-      id:room.id,name:room.name,floor,base:floor===2?upperY:0,
-      x:atrium.minX+.22, z:from+span*(i+.5), yaw:Math.PI/2,
-      width:Math.min(4.2,span*.5), height:4.4,
-    }));
-  }
-  return out;
+  return screens(rooms).map(s=>({
+    id:s.id,name:s.name,floor:s.floor,blurb:s.blurb,open:s.open,base:s.base,
+    x:s.x, z:s.z, yaw:s.facing, width:portalWidth, height:portalHeight,
+  }));
 }
 
 /** The way back. Every detached space has one on its entry wall. */
 export function returnPortals(rooms:GalleryRoom[]):Portal[]{
   return suites(rooms).map(g=>({
-    id:g.id,name:'返回中央大廳',floor:1,base:g.base,
+    id:g.id,name:'返回幻境大廳',floor:1,base:g.base,open:true,
     x:g.maxX-.22, z:(g.minZ+g.maxZ)/2, yaw:-Math.PI/2,
     width:4.2, height:4.4,
   }));
 }
 
-// Curved screens standing in the open hall, one per gallery. They divide the
-// space the way an exhibition does — you walk around them, not through doors.
-export function screens(rooms:GalleryRoom[]):(ScreenSpec&{id:string;name:string;floor:Floor})[]{
-  const counts:Record<Floor,number>={1:0,2:0};
-  const perFloor=(f:Floor)=>rooms.filter(r=>r.floor===f).length;
-  return rooms.map(room=>{
-    const total=perFloor(room.floor), i=counts[room.floor]++;
-    const left=atrium.minX+9, right=atrium.maxX-9;
-    const x=total<2?(left+right)/2:left+(right-left)*(i/(total-1));
-    return {id:room.id,name:room.name,floor:room.floor,
-      x,z:room.floor===2?stairs.minZ-7:-2,base:room.floor===2?upperY:0,
-      facing:0,radius:7,span:1.5,height:4.2,thickness:.36};
-  });
-}
-// Jump destinations. The fixed areas are listed once; gallery suites are
-// derived from the room data, so a gallery added in the studio appears here —
-// and in the floor plan — with no further wiring. `at` is a floor-level rig
-// position, matching walkStep's y convention.
+// Jump destinations. The hall is listed once; galleries are derived from the
+// room data, so a gallery added in the studio appears here with no further
+// wiring. `at` is a floor-level rig position, matching walkStep's y convention.
 export interface Destination {id:string;name:string;floor:Floor;at:Vec3;yaw:number;ready?:boolean;blurb?:string}
 export function destinations(rooms:GalleryRoom[]):Destination[]{
-  const fixed:Destination[]=[
-    {id:'entrance',name:'入口門廊',floor:1,at:[entrance[0],0,entrance[2]],yaw:0,ready:true},
-    {id:'atrium',name:'中央大廳',floor:1,at:[atrium.minX+9,0,atrium.maxZ-11],yaw:0,ready:true},
-    {id:'upper',name:'上層展廊',floor:2,at:[atrium.minX+9,upperY,stairs.minZ-5],yaw:0,ready:true},
-  ];
+  const h=hallOf(rooms), entry=hallEntry(rooms);
+  const hub:Destination={id:'hall',name:'幻境大廳',floor:1,ready:true,
+    at:[entry[0],h.base,entry[2]],yaw:0,blurb:'所有展間的入口'};
   // Unbuilt galleries stay listed so the visitor can see what is coming, but
   // they carry ready:false and cannot be travelled to.
   const rows:Destination[]=suites(rooms).map(g=>({
     id:g.id,name:g.name,floor:g.floor,blurb:g.blurb,ready:!g.placeholder,
     at:[g.maxX-6,g.base,(g.minZ+g.maxZ)/2] as Vec3,yaw:Math.PI/2,
   }));
-  return [...fixed,...rows];
+  return [hub,...rows];
+}
+
+/**
+ * Coming back out of a gallery, the visitor steps out of the same doorway they
+ * went in by, a few metres clear of it and facing across the platform — so the
+ * hall is re-entered where it was left, and the portal cannot re-trigger.
+ */
+export function hallReturn(rooms:GalleryRoom[],id:string):Destination{
+  const h=hallOf(rooms), p=portals(rooms).find(q=>q.id===id);
+  const hub=destinations(rooms)[0];
+  if(!p)return hub;
+  const inward=Math.atan2(h.cx-p.x,h.cz-p.z), step=4.8;
+  return {...hub,
+    at:[p.x+Math.sin(inward)*step,h.base,p.z+Math.cos(inward)*step],
+    yaw:inward+Math.PI};
 }
 
 export function box(x:number,y:number,z:number,w:number,h:number,d:number):BoxSpec{
@@ -131,67 +163,59 @@ function wallZ(z:number,start:number,end:number,base:number,top:number){
   return box((start+end)/2,(base+top)/2,z,end-start,top-base,.2);
 }
 export function museumPlan(rooms:GalleryRoom[]){
-  const galleries=suites(rooms).filter(g=>!g.placeholder), walls:BoxSpec[]=[
-    box(atrium.minX+9,1.65,0,7.5,3.3,.32),
-    wallZ(atrium.minZ,atrium.minX,atrium.maxX,0,roofY),
-    wallZ(atrium.maxZ,atrium.minX,atrium.maxX,0,roofY),
-    wallX(atrium.maxX,atrium.minZ,-1.65,0,roofY),
-    wallX(atrium.maxX,1.65,atrium.maxZ,0,roofY),
-    wallX(atrium.maxX,-1.65,1.65,3.6,roofY),
-  ];
-  for(const floor of [1,2] as const){
-    const base=floor===2?upperY:0,top=floor===2?roofY:upperY;
-    const row=galleries.filter(g=>g.floor===floor&&!g.placeholder);
-    void base;void top;
-    const doors=portals(rooms).filter(p=>p.floor===floor)
-      .map(p=>({from:p.z-p.width/2,to:p.z+p.width/2})).sort((a,b)=>a.from-b.from);
-    if(!doors.length) walls.push(wallX(atrium.minX,atrium.minZ,atrium.maxZ,base,top));
-    else {
-      let edge=atrium.minZ;
-      for(const d of doors){
-        if(d.from>edge) walls.push(wallX(atrium.minX,edge,d.from,base,top));
-        walls.push(wallX(atrium.minX,d.from,d.to,base+4.6,top));   // over the opening
-        edge=d.to;
-      }
-      if(edge<atrium.maxZ) walls.push(wallX(atrium.minX,edge,atrium.maxZ,base,top));
-    }
-    row.forEach(g=>{
-      const top2=g.base+space.height, gap=returnPortals(rooms).find(p=>p.id===g.id)!;
-      walls.push(
-        wallZ(g.minZ,g.minX,g.maxX,g.base,top2),
-        wallZ(g.maxZ,g.minX,g.maxX,g.base,top2),
-        wallX(g.minX,g.minZ,g.maxZ,g.base,top2),
-        wallX(g.maxX,g.minZ,gap.z-gap.width/2,g.base,top2),
-        wallX(g.maxX,gap.z+gap.width/2,g.maxZ,g.base,top2),
-        wallX(g.maxX,gap.z-gap.width/2,gap.z+gap.width/2,g.base+gap.height,top2));
-    });
+  const hall=hallOf(rooms), galleries=suites(rooms).filter(g=>!g.placeholder);
+  const walls:BoxSpec[]=[];
+  for(const g of galleries){
+    const top=g.base+space.height, gap=returnPortals(rooms).find(p=>p.id===g.id)!;
+    walls.push(
+      wallZ(g.minZ,g.minX,g.maxX,g.base,top),
+      wallZ(g.maxZ,g.minX,g.maxX,g.base,top),
+      wallX(g.minX,g.minZ,g.maxZ,g.base,top),
+      wallX(g.maxX,g.minZ,gap.z-gap.width/2,g.base,top),
+      wallX(g.maxX,gap.z+gap.width/2,g.maxZ,g.base,top),
+      wallX(g.maxX,gap.z-gap.width/2,gap.z+gap.width/2,g.base+gap.height,top));
   }
-  const guards=[
-    box((atrium.minX+stairs.minX)/2,upperY+.53,stairs.minZ,stairs.minX-atrium.minX,1.06,.09),
-    box((stairs.maxX+atrium.maxX)/2,upperY+.53,stairs.minZ,atrium.maxX-stairs.maxX,1.06,.09),
-  ];
-  const pedestals=galleries.map(g=>box(g.minX+suite.width/2,g.base+.465,g.maxZ-3.6,1.48,.93,1.48));
-  const screenBoxes=screens(rooms).flatMap(s=>screenFootprints(s));
-  const obstacles=[...[...solidWalls,...courtWalls,...starWalls,...piers,plinth,...walls,...guards,...pedestals].map(b=>({
+  // The plinth stands where the stand slot puts the sculpture, so the block you
+  // bump into is the block you can see.
+  const pedestals=galleries.map(g=>box(g.minX+space.width*.5,g.base+.465,(g.minZ+g.maxZ)/2,1.48,.93,1.48));
+  // A screen collides over the arc it is drawn over, and the doorway is left
+  // out of both. The header above the doorway is above a standing head, so it
+  // never enters the walk test.
+  const screenBoxes=screens(rooms).flatMap(s=>{
+    if(!s.open)return screenFootprints(s,24);
+    const half=openingHalf(s,portalWidth);
+    return [...screenFootprints(s,14,0,.5-half),...screenFootprints(s,14,.5+half,1)];
+  });
+  const obstacles=[...[...solidWalls,...courtWalls,...starWalls,...piers,plinth,...walls,...pedestals].map(b=>({
     ...footprint(b),bottom:b.center[1]-b.size[1]/2,top:b.center[1]+b.size[1]/2,
   })),...screenBoxes];
-  return {galleries,walls,guards,obstacles};
+  return {hall,galleries,walls,obstacles};
 }
 export type Building=ReturnType<typeof museumPlan>;
+
+/**
+ * The height of the floor under a point, or null where there is no floor. The
+ * hall is a disc with nothing but mist beyond it, so the platform edge is a
+ * real edge: steps off it are refused rather than dropping the visitor into the
+ * void. The original wing, kept only for the curation studio, is the ground
+ * everywhere outside the hall's own stretch of space.
+ */
+export function ground(x:number,z:number,plan:Building):number|null{
+  const g=plan.galleries.find(r=>contains(r,x,z));
+  if(g)return g.base;
+  const h=plan.hall, reach=Math.hypot(x-h.cx,z-h.cz);
+  if(reach<=h.radius-.55)return h.base;
+  return reach<space.gap?null:0;
+}
 export function walkStep(p:{x:number;y:number;z:number},dx:number,dz:number,plan:Building){
-  // Separate axis steps allow sliding along a wall. The stair's continuous walking
-  // surface follows the visible treads without lifting the camera on each riser.
+  // Separate axis steps allow sliding along a wall, and along the rim of the
+  // platform rather than stopping dead at it.
   for(const axis of ['x','z'] as const){
     const step=axis==='x'?dx:dz;
     if(!step)continue;
     const x=p.x+(axis==='x'?step:0),z=p.z+(axis==='z'?step:0);
-    let y=0;
-    if(contains(stairs,x,z)) y=upperY*(stairs.maxZ-z)/(stairs.maxZ-stairs.minZ);
-    else if(plan.galleries.some(g=>contains(g,x,z))) y=0;
-    else if(p.y>upperY-.32 && contains(atrium,x,z) && z<=stairs.minZ) y=upperY;
-    if(Math.abs(p.y-y)>.20)continue;
-    // The sides of the flight have a continuous stringer and handrail.
-    if(z>stairs.minZ+.09&&z<stairs.maxZ-.09 && [stairs.minX,stairs.maxX].some(edge=>Math.abs(x-edge)<.21))continue;
+    const y=ground(x,z,plan);
+    if(y===null||Math.abs(p.y-y)>.20)continue;
     if(plan.obstacles.some(b=>b.top>y+.12&&b.bottom<y+1.8&&x>b.minX-.26&&x<b.maxX+.26&&z>b.minZ-.26&&z<b.maxZ+.26))continue;
     p.x=x;p.y=y;p.z=z;
   }

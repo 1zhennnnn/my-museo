@@ -5,7 +5,7 @@ import * as T from 'three';
 import {Architecture} from './Architecture';
 import {eyeHeight,studioSpawn} from './room';
 import type {Layout, SlotId, Stop} from './exhibition';
-import {museumPlan,walkStep,entrance,type Building} from './building';
+import {museumPlan,walkStep,hallEntry,type Building} from './building';
 import {getSlots} from './exhibition';
 import {Registry} from './Registry';
 import {EffectComposer,SSAO} from '@react-three/postprocessing';
@@ -31,7 +31,8 @@ function Navigator(props:Controls & {plan:Building}){
   const rig=useMemo(()=>new T.Group(),[]);
   const saved=useRef<{position:T.Vector3;yaw:number;pitch:number}|null>(null);
   const keys=useRef(new Set<string>()), elapsed=useRef(1);
-  const start=props.onSlot ? studioSpawn : entrance;
+  // A new array each render would re-seat the camera every frame.
+  const start=useMemo(()=>props.onSlot?studioSpawn:hallEntry(props.layout.rooms),[props.onSlot,props.layout.rooms]);
 
   // The rig is a floor-level tracking origin. Desktop eye height and look pitch
   // are local camera transforms; future tracked head poses can replace them.
@@ -71,15 +72,24 @@ function Navigator(props:Controls & {plan:Building}){
   },[props.paused,props.station,props.pad]);
   useEffect(()=>{
     const el=gl.domElement, ray=new T.Raycaster();
-    let press:{id:number;x:number;y:number;dragged:boolean}|null=null;
+    let press:{id:number;x:number;y:number;lastX:number;lastY:number;dragged:boolean}|null=null;
     function cancel(){press=null;keys.current.clear();current.current.pad.current.clear();}
     function down(e:PointerEvent){
       if(current.current.paused||e.button!==0||press)return;
       el.focus({preventScroll:true});el.setPointerCapture(e.pointerId);
-      press={id:e.pointerId,x:e.clientX,y:e.clientY,dragged:false};
+      press={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,dragged:false};
     }
+    // Dragging looks around: yaw on the rig, pitch on the camera, which is the
+    // same split the walk keys use and the one a tracked headset would replace.
+    // A press that moves more than a few pixels is a look, not a tap on a work.
     function move(e:PointerEvent){
-      if(press?.id===e.pointerId && Math.hypot(e.clientX-press.x,e.clientY-press.y)>5)press.dragged=true;
+      if(press?.id!==e.pointerId)return;
+      if(Math.hypot(e.clientX-press.x,e.clientY-press.y)>5)press.dragged=true;
+      const dx=e.clientX-press.lastX, dy=e.clientY-press.lastY;
+      press.lastX=e.clientX;press.lastY=e.clientY;
+      if(current.current.paused||current.current.station)return;
+      rig.rotation.y-=dx*.0065;
+      camera.rotation.x=T.MathUtils.clamp(camera.rotation.x-dy*.0055,-1.02,.92);
     }
     function up(e:PointerEvent){
       if(press?.id!==e.pointerId)return;
@@ -110,7 +120,7 @@ function Navigator(props:Controls & {plan:Building}){
       el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',cancel);
       window.removeEventListener('blur',cancel);window.removeEventListener('keydown',keyDown);window.removeEventListener('keyup',keyUp);
     };
-  },[camera,gl,scene]);
+  },[camera,gl,scene,rig]);
   useEffect(()=>{current.current.onReady();},[]);
   useFrame((_,delta)=>{
     if(gl.xr.isPresenting)return;
@@ -133,7 +143,7 @@ function Navigator(props:Controls & {plan:Building}){
 export default function Viewer(props:Controls){
   const plan=useMemo(()=>museumPlan(props.layout.rooms),[props.layout.rooms]);
   const registry=useMemo(()=>({slots:getSlots(props.layout.rooms),collection:props.collection}),[props.layout.rooms,props.collection]);
-  return <Canvas shadows dpr={[1,1.65]} camera={{fov:56,near:.055,far:70}} gl={{antialias:true,alpha:false}}
+  return <Canvas shadows dpr={[1,1.65]} camera={{fov:56,near:.055,far:92}} gl={{antialias:true,alpha:false}}
     fallback={<div className="fallback">此瀏覽器無法開啟 WebGL。可從「展品目錄」查看本展作品。</div>}>
     <Suspense fallback={null}><Registry.Provider value={registry}><Architecture layout={props.layout} plan={plan} editing={Boolean(props.onSlot)}/><Navigator {...props} plan={plan}/></Registry.Provider></Suspense>
     {/* Ambient occlusion in place of baked lighting. The museum's rooms are

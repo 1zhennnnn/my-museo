@@ -1,7 +1,8 @@
 // Curved freestanding screens, the exhibition form used in place of closed
-// rooms: a continuous hall divided by arcs you walk around rather than through.
-// Each screen is faceted into short segments so the visible geometry and the
-// axis-aligned collision boxes are the same shape — no invisible walls.
+// rooms: tall arcs standing in the open that you walk around, or through where
+// one carries a doorway. Each screen is faceted into short segments so the
+// visible geometry and the axis-aligned collision boxes are the same shape —
+// no invisible walls, and no wall where an opening is drawn.
 import type { BoxSpec, Bounds } from './room';
 
 export interface ScreenSpec {
@@ -18,20 +19,25 @@ export interface ScreenSpec {
 
 export interface ArcPoint { x: number; z: number; yaw: number }
 
-/** Points along the concave face, from one end of the arc to the other. */
-export function arcPoints(s: ScreenSpec, count: number): ArcPoint[] {
+/**
+ * Points along the concave face. `from` and `to` are fractions of the span, so
+ * a sub-range can be drawn and measured exactly rather than by rounding to
+ * whole facets — which is what keeps a doorway the width it claims to be.
+ */
+export function arcPoints(s: ScreenSpec, count: number, from = 0, to = 1): ArcPoint[] {
   const cx = s.x + Math.sin(s.facing) * s.radius;
   const cz = s.z + Math.cos(s.facing) * s.radius;
   const mid = Math.atan2(s.x - cx, s.z - cz);
   return Array.from({length: count}, (_, i) => {
-    const t = mid + ((count === 1 ? .5 : i / (count - 1)) - .5) * s.span;
+    const u = count === 1 ? .5 : i / (count - 1);
+    const t = mid + (from + (to - from) * u - .5) * s.span;
     return {x: cx + Math.sin(t) * s.radius, z: cz + Math.cos(t) * s.radius, yaw: t};
   });
 }
 
-/** One box per facet. Used for both the mesh and the collision footprint. */
-export function screenSegments(s: ScreenSpec, facets: number): (BoxSpec & {yaw: number})[] {
-  const points = arcPoints(s, facets + 1);
+/** One box per facet, over the whole arc or one sub-range of it. */
+export function screenSegments(s: ScreenSpec, facets: number, from = 0, to = 1): (BoxSpec & {yaw: number})[] {
+  const points = arcPoints(s, facets + 1, from, to);
   const out: (BoxSpec & {yaw: number})[] = [];
   for (let i = 0; i < facets; i++) {
     const a = points[i], b = points[i + 1];
@@ -52,8 +58,8 @@ export function screenSegments(s: ScreenSpec, facets: number): (BoxSpec & {yaw: 
  * arc is sampled more finely here than it is drawn; each short step stays close
  * to its own bounding box and the screen does not collide wider than it looks.
  */
-export function screenFootprints(s: ScreenSpec, steps = 28): (Bounds & {bottom: number; top: number})[] {
-  const points = arcPoints(s, steps + 1);
+export function screenFootprints(s: ScreenSpec, steps = 28, from = 0, to = 1): (Bounds & {bottom: number; top: number})[] {
+  const points = arcPoints(s, steps + 1, from, to);
   const half = s.thickness / 2;
   const out: (Bounds & {bottom: number; top: number})[] = [];
   for (let i = 0; i < steps; i++) {
@@ -65,6 +71,16 @@ export function screenFootprints(s: ScreenSpec, steps = 28): (Bounds & {bottom: 
     });
   }
   return out;
+}
+
+/**
+ * Half of the doorway, as a fraction of the span. An opening `width` metres
+ * across the arc subtends width/radius radians; the geometry and the collision
+ * boxes both take their gap from here, so the hole you see is the hole you can
+ * walk through.
+ */
+export function openingHalf(s: ScreenSpec, width: number) {
+  return Math.min(.46, width / s.radius / s.span / 2);
 }
 
 /**

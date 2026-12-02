@@ -1,12 +1,12 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLoader, useThree } from '@react-three/fiber';
+import { useFrame, useLoader, useThree } from '@react-three/fiber';
 import * as T from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { type Work, type Vec3, type WorkId } from './collection';
 import { paintingWidth, type Placement, type Layout, type Slot } from './exhibition';
 import {GrandHall,Timber} from './GrandHall';
-import type {Building} from './building';
+import {space,type Building} from './building';
 import {useRegistry} from './Registry';
 import Wings from './Wings';
 import { ribbon } from './ribbon';
@@ -45,6 +45,43 @@ function useStudioEnvironment(intensity:number){
     scene.environment=env.texture;scene.environmentIntensity=intensity;
     return ()=>{scene.environment=null;};
   },[scene,env,intensity]);
+}
+
+// The air and the light, which are not the same in the two kinds of space this
+// museum has. A white box wants flat, bright, even light and crisp air; the
+// hall wants its edges to dissolve and its own lamps and doorways to be the
+// only things giving light. Both are scene-wide settings in three.js, so they
+// follow the camera between the two and are eased rather than switched —
+// walking through a doorway is a transition, not a cut.
+const air={
+  hall:{fog:.026,sky:.16,sun:.06,env:.18},
+  room:{fog:.004,sky:1.8,sun:1.65,env:.64},
+};
+function Atmosphere({plan}:{plan:Building}){
+  const scene=useThree(s=>s.scene);
+  const sky=useRef<T.HemisphereLight>(null), sun=useRef<T.DirectionalLight>(null);
+  const fog=useMemo(()=>new T.FogExp2(0x4a463f,air.room.fog),[]);
+  const mist=useMemo(()=>new T.Color('#4a463f'),[]);
+  const indoors=useMemo(()=>new T.Color('#d9cfbb'),[]);
+  const here=useMemo(()=>new T.Vector3(),[]);
+  useEffect(()=>{scene.fog=fog;return ()=>{scene.fog=null;};},[scene,fog]);
+  useFrame(({camera},delta)=>{
+    // The camera rides a rig, so its own position is local to that rig.
+    camera.getWorldPosition(here);
+    const h=plan.hall;
+    const to=air[Math.hypot(here.x-h.cx,here.z-h.cz)<space.gap?'hall':'room'];
+    const ease=Math.min(1,delta*3.4), step=(from:number,goal:number)=>from+(goal-from)*ease;
+    fog.density=step(fog.density,to.fog);
+    fog.color.lerp(to===air.hall?mist:indoors,ease);
+    if(sky.current)sky.current.intensity=step(sky.current.intensity,to.sky);
+    if(sun.current)sun.current.intensity=step(sun.current.intensity,to.sun);
+    scene.environmentIntensity=step(scene.environmentIntensity,to.env);
+  });
+  return <>
+    <hemisphereLight ref={sky} args={['#fffaf2','#c7c3bb',air.room.sky]}/>
+    <directionalLight ref={sun} position={[-4.8,4.25,3.8]} intensity={air.room.sun} color="#fff1dd" castShadow shadow-mapSize={[2048,2048]}
+      shadow-camera-left={-8} shadow-camera-right={8} shadow-camera-top={8} shadow-camera-bottom={-8} shadow-normalBias={.022} shadow-bias={-.00015}/>
+  </>;
 }
 
 function Block({p,s,color,map}:{p:Vec3;s:Vec3;color?:string;map?:T.Texture}) {
@@ -211,11 +248,9 @@ export function Architecture({layout,editing,plan}:{layout:Layout;editing:boolea
   useEffect(()=>()=>{plaster.dispose();},[plaster]);
   return <>
     <color attach="background" args={['#d9cfbb']}/>
-    <hemisphereLight args={['#fffaf2','#c7c3bb',1.8]}/>
-    <directionalLight position={[-4.8,4.25,3.8]} intensity={1.65} color="#fff1dd" castShadow shadow-mapSize={[2048,2048]}
-      shadow-camera-left={-8} shadow-camera-right={8} shadow-camera-top={8} shadow-camera-bottom={-8} shadow-normalBias={.022} shadow-bias={-.00015}/>
     <pointLight position={[1.9,3.4,-2.6]} color="#ffdda9" intensity={13} distance={10}/>
-    <GrandHall plan={plan}/><Wings/><Arcade/>
+    <Atmosphere plan={plan}/>
+    <GrandHall plan={plan} rooms={layout.rooms}/><Wings/><Arcade/>
     <Timber x={0} z={1.84} w={18.27} d={21.76}/>
     <Block p={[0,room.height+.08,1.84]} s={[18.27,.16,21.76]} map={plaster}/>
     {[...solidWalls,lintel].map((b,i)=><Block key={i} p={b.center} s={b.size} map={plaster}/>)}

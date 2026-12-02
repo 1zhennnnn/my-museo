@@ -4,33 +4,56 @@ import { useCallback,useEffect,useMemo,useRef,useState } from 'react';
 import Icon from './Icon';
 import { SceneBoundary } from './SceneBoundary';
 import { categories, type Catalog,type WorkId } from './collection';
-import { solidWalls,plinth,piers,zones,courtWalls,starWalls,currentZone } from './room';
+import { currentZone, type BoxSpec } from './room';
 import { getSlots, paintingWidth, type Layout } from './exhibition';
-import {atrium,stairs,entrance,suites,museumPlan,contains,floorAt,destinations,portals,returnPortals,type Destination,type Floor} from './building';
+import {hallEntry,hallOf,hallReturn,suites,museumPlan,contains,destinations,portals,portalWidth,returnPortals,screens,space,type Destination,type Suite} from './building';
+import {arcPoints,openingHalf} from './screen';
 import type {Jump,Movement,Pose} from './Viewer';
 
 const Viewer=dynamic(()=>import('./Viewer'),{ssr:false});
 const Focus=dynamic(()=>import('./Focus'),{ssr:false});
 type Panel='help'|'catalog'|'map'|'exit'|WorkId|null;
-function Floorplan({pose,layout,floor,collection}:{pose:Pose;layout:Layout;floor:Floor;collection:Catalog}){
-  const slots=getSlots(layout.rooms),plan=museumPlan(layout.rooms);
-  const suite=plan.galleries.filter(g=>g.floor===floor);
-  const left=Math.min(atrium.minX,...suite.map(g=>g.minX))-1;
-  const rect=(b:typeof atrium,key:string,fill:string)=><rect key={key} x={b.minX} y={b.minZ} width={b.maxX-b.minX} height={b.maxZ-b.minZ} fill={fill}/>;
-  return <svg className="plan" viewBox={left+' -16 '+(7-left)+' 30'} role="img" aria-label={floor+' 樓平面圖'}>
-    {rect(floor===1?atrium:{...atrium,maxZ:stairs.minZ},'atrium','#ded6c5')}
-    {floor===1&&zones.map(({name,bounds})=>rect(bounds,name,'#e8e1d3'))}
-    {suite.map(g=>rect(g,g.id,'#cfcabb'))}
-    {rect(stairs,'stairs','#b8a387')}
-    {Array.from({length:10},(_,i)=><path key={i} d={'M'+stairs.minX+' '+(stairs.minZ+i*1.1)+'h5'} stroke="#8b7a64" strokeWidth=".1"/>)}
-    {[...(floor===1?[...solidWalls,...courtWalls,...starWalls,...piers,plinth]:[]),...plan.walls.filter(b=>Math.abs(b.center[1]-(floor===2?4.48:0)-1.2)<b.size[1]/2)].map(({center:[x,,z],size:[w,,d]},i)=><rect key={i} x={x-w/2} y={z-d/2} width={w} height={d} fill="#696456"/>)}
-    {layout.placements.filter(p=>slots[p.slot].kind==='wall'&&floorAt(slots[p.slot].viewpoint[1]-1.68)===floor).map(p=>{
-      const s=slots[p.slot],half=paintingWidth(p,collection[p.work])/2,[x,,z]=s.center;
-      const dx=Math.cos(s.yaw)*half,dz=-Math.sin(s.yaw)*half;
-      return <line key={p.work} x1={x-dx} y1={z-dz} x2={x+dx} y2={z+dz} stroke="#9d4a33" strokeWidth=".2"/>;
+// Two plans, because the museum is two kinds of place. Inside a gallery it is
+// the room you are standing in. Everywhere else it is the hall: a disc with its
+// screens drawn as the arcs they are, and the doorways as the gaps in them.
+// Neither tries to draw the galleries themselves — they are detached spaces
+// kilometres apart, and a plan that contained them all would show nothing.
+function Floorplan({pose,layout,collection,here}:{pose:Pose;layout:Layout;collection:Catalog;here?:Suite}){
+  const marker=<g transform={'translate('+pose.x+' '+pose.z+') rotate('+(-pose.yaw*180/Math.PI)+')'}>
+    <path d="M0 -1.25 .58 -.02H-.58Z" fill="#ad4830"/>
+    <circle r=".35" fill="#ad4830" stroke="white" strokeWidth=".12"/></g>;
+  if(here){
+    const slots=getSlots(layout.rooms), plan=museumPlan(layout.rooms), pad=1.8;
+    const near=(b:BoxSpec)=>contains({minX:here.minX-1,maxX:here.maxX+1,minZ:here.minZ-1,maxZ:here.maxZ+1},b.center[0],b.center[2]);
+    return <svg className="plan" role="img" aria-label={here.name+' 平面圖'}
+      viewBox={[here.minX-pad,here.minZ-pad,here.maxX-here.minX+pad*2,here.maxZ-here.minZ+pad*2].join(' ')}>
+      <rect x={here.minX} y={here.minZ} width={here.maxX-here.minX} height={here.maxZ-here.minZ} fill="#e8e1d3"/>
+      {plan.walls.filter(b=>near(b)&&b.center[1]-b.size[1]/2<1.2).map(({center:[x,,z],size:[w,,d]},i)=>
+        <rect key={i} x={x-w/2} y={z-d/2} width={w} height={d} fill="#696456"/>)}
+      {layout.placements.filter(p=>slots[p.slot].kind==='wall'&&contains(here,slots[p.slot].center[0],slots[p.slot].center[2])).map(p=>{
+        const s=slots[p.slot],half=paintingWidth(p,collection[p.work])/2,[x,,z]=s.center;
+        const dx=Math.cos(s.yaw)*half,dz=-Math.sin(s.yaw)*half;
+        return <line key={p.work} x1={x-dx} y1={z-dz} x2={x+dx} y2={z+dz} stroke="#9d4a33" strokeWidth=".2"/>;
+      })}
+      <text x={(here.minX+here.maxX)/2} y={here.minZ-.5}>{here.name}</text>
+      {marker}
+    </svg>;
+  }
+  const h=hallOf(layout.rooms), pad=5, side=(h.radius+pad)*2;
+  return <svg className="plan" role="img" aria-label="幻境大廳平面圖"
+    viewBox={[h.cx-h.radius-pad,h.cz-h.radius-pad,side,side].join(' ')}>
+    <circle cx={h.cx} cy={h.cz} r={h.radius} fill="#ded6c5"/>
+    {screens(layout.rooms).map(s=>{
+      const half=s.open?openingHalf(s,portalWidth):0;
+      const arcs:[number,number][]=s.open?[[0,.5-half],[.5+half,1]]:[[0,1]];
+      return <g key={s.id}>
+        {arcs.map(([from,to],i)=><polyline key={i} fill="none" strokeWidth=".46"
+          stroke={s.open?'#4a463c':'#aaa49a'}
+          points={arcPoints(s,7,from,to).map(q=>q.x+','+q.z).join(' ')}/>)}
+        <text x={h.cx+(s.x-h.cx)*1.2} y={h.cz+(s.z-h.cz)*1.2}>{s.name}</text>
+      </g>;
     })}
-    {suite.map(g=><text key={g.id} x={g.minX+5} y={-8.8}>{g.name}</text>)}
-    {floorAt(pose.y)===floor&&<g transform={'translate('+pose.x+' '+pose.z+') rotate('+(-pose.yaw*180/Math.PI)+')'}><path d="M0 -1.25 .58 -.02H-.58Z" fill="#ad4830"/><circle r=".35" fill="#ad4830" stroke="white" strokeWidth=".12"/></g>}
+    {marker}
   </svg>;
 }
 export default function Museum({layout,collection,startInside=false}:{
@@ -47,7 +70,9 @@ export default function Museum({layout,collection,startInside=false}:{
   // A work opens in the floating focus space; everything else is a sheet.
   const work=panel&&panel in collection?collection[panel as WorkId]:null;
   const sheet=panel&&!work?panel:null;
-  const [pose,setPose]=useState<Pose>({x:entrance[0],y:0,z:entrance[2],yaw:0});
+  const [pose,setPose]=useState<Pose>(()=>{
+    const [x,,z]=hallEntry(layout.rooms);return {x,y:0,z,yaw:0};
+  });
   // The catalogue is divided the way the visitor collected the works — by the
   // museum and exhibition they saw them at — not by which 3D room they hang in.
   const shown=useMemo(()=>{
@@ -57,10 +82,11 @@ export default function Museum({layout,collection,startInside=false}:{
       return works.length?[{...group,works}]:[];
     });
   },[collection,layout]);
-  const level=floorAt(pose.y);
-  const currentRoom=suites(layout.rooms).find(g=>g.floor===level&&contains(g,pose.x,pose.z));
-  const location=currentRoom?.name??(contains(stairs,pose.x,pose.z)?'中央階梯':contains(atrium,pose.x,pose.z)?(level===2?'上層展廊':'中央大廳'):currentZone(pose.x,pose.z));
-  const [mapFloor,setMapFloor]=useState<Floor>(1);
+  const currentRoom=suites(layout.rooms).find(g=>contains(g,pose.x,pose.z));
+  const hall=hallOf(layout.rooms);
+  const inHall=Math.hypot(pose.x-hall.cx,pose.z-hall.cz)<space.gap;
+  const level=currentRoom?.floor??1;
+  const location=currentRoom?.name??(inHall?'幻境大廳':currentZone(pose.x,pose.z));
   const [jump,setJump]=useState<Jump|null>(null);
   const stops=destinations(layout.rooms);
   const travel=useCallback((d:Destination)=>{
@@ -74,18 +100,17 @@ export default function Museum({layout,collection,startInside=false}:{
     if(!entered||panel||atEntrance||station!==null)return;
     const stops=destinations(layout.rooms);
     for(const p of portals(layout.rooms)){
-      if(floorAt(p.base)!==level)continue;
-      if(Math.hypot(pose.x-p.x,pose.z-p.z)>2.1)continue;
+      if(!p.open||Math.hypot(pose.x-p.x,pose.z-p.z)>2.1)continue;
       const stop=stops.find(d=>d.id===p.id);
       if(stop){travel(stop);return;}
     }
-    // The spaces are detached, so the only way out of one is its return portal.
+    // The spaces are detached, so the only way out of one is its return portal,
+    // and it puts the visitor back at the doorway they came in by.
     for(const p of returnPortals(layout.rooms)){
       if(Math.hypot(pose.x-p.x,pose.z-p.z)>2.1)continue;
-      const hub=stops.find(d=>d.id==='atrium');
-      if(hub){travel(hub);return;}
+      travel(hallReturn(layout.rooms,p.id));return;
     }
-  },[pose,level,entered,panel,atEntrance,station,layout.rooms,travel]);
+  },[pose,entered,panel,atEntrance,station,layout.rooms,travel]);
   const frame=useRef<HTMLDivElement>(null),dialog=useRef<HTMLDialogElement>(null);
   const pad=useRef(new Set<Movement>());
   const close=useCallback(()=>{setPanel(p=>fromCatalog&&p&&p in collection?'catalog':null);setFromCatalog(false);},[fromCatalog]);
@@ -152,7 +177,7 @@ export default function Museum({layout,collection,startInside=false}:{
       <section className="exhibition-head">
         <div><div className="eyebrow"><i/>THE VIRTUAL GALLERY</div>
           <div className="titles"><h1>光與形之間</h1><span lang="en">Between Light &amp; Form</span></div>
-          <div className="metadata"><span><Icon name="pin" size={15}/>中央大廳</span><b>·</b><span>常設展覽</span><b>·</b><span>{exhibited.length} 件展品</span></div>
+          <div className="metadata"><span><Icon name="pin" size={15}/>{location}</span><b>·</b><span>常設展覽</span><b>·</b><span>{exhibited.length} 件展品</span></div>
         </div>
         <button className="tour-start" disabled={!ready||atEntrance||error||tour.length===0} onClick={()=>{setEntered(true);setStation(station===null?0:null);}}><Icon name="guide" size={18}/>{station===null?'開始導覽':'返回自由漫遊'}</button>
       </section>
@@ -165,7 +190,7 @@ export default function Museum({layout,collection,startInside=false}:{
         {!entered&&ready&&!atEntrance&&<button className="enter-gallery" onClick={()=>setEntered(true)}><Icon name="walk" size={19}/>走進展廳</button>}
         {(!ready||error)&&<div className="scene-loading">{error?'此裝置無法載入 3D 展廳，可開啟展品目錄。':'正在開啟 3D 展廳…'}</div>}
         {ready&&!atEntrance&&<>
-          <button className="scene-button map-button" onClick={()=>{setMapFloor(level);setPanel('map');}}><div className="mini-plan" aria-hidden="true"><Floorplan pose={pose} layout={layout} floor={level} collection={collection}/></div><span><Icon name="map" size={15}/>全館平面圖</span></button>
+          <button className="scene-button map-button" onClick={()=>setPanel('map')}><div className="mini-plan" aria-hidden="true"><Floorplan pose={pose} layout={layout} here={currentRoom} collection={collection}/></div><span><Icon name="map" size={15}/>全館平面圖</span></button>
           <div className="scene-tools"><button className="scene-button" aria-label="離開展廳" title="離開展廳" onClick={()=>setPanel('exit')}><Icon name="exit" size={17}/></button>
             <button className="scene-button" aria-label={fullscreen?'退出全螢幕':'全螢幕'} title="全螢幕" onClick={toggleFull}><Icon name="expand" size={17}/></button></div>
           {station!==null?<div className="tour-controls">
@@ -197,9 +222,9 @@ export default function Museum({layout,collection,startInside=false}:{
                       <span><strong>{w.title}</strong><small>{w.artist} · {w.date}</small></span>
                       <Icon name="next" size={16}/></button>)}</div>
                 </section>)}</>}
-              {panel==='help'&&<><div className="eyebrow">VISITOR GUIDE</div><h2>參觀說明</h2><dl><dt>移動與轉向</dt><dd>↑ 前進、↓ 後退、← 左轉、→ 右轉。轉向後按 ↑，即可朝新的方向行走。觸控裝置使用畫面方向鈕。</dd><dt>查看作品</dt><dd>點選畫作或雕塑可查看作品資料。關閉面板後，可從原地繼續參觀。</dd><dt>導覽與退出</dt><dd>「開始導覽」可依序切換觀賞位置。按 Esc 關閉面板或退出導覽，自由漫遊時按 Esc 可離開展廳。</dd></dl></>}
-              {panel==='map'&&<><div className="eyebrow">FLOOR PLAN</div><h2>全館平面圖</h2><div className="map-levels">{([1,2] as Floor[]).map(n=><button key={n} aria-pressed={mapFloor===n} onClick={()=>setMapFloor(n)}>{n}F</button>)}</div><Floorplan pose={pose} layout={layout} floor={mapFloor} collection={collection}/><p className="map-caption"><i/>目前位置與朝向 · {level}F · {location}</p>
-                <div className="jump-list"><h3>前往展廳</h3>{stops.filter(d=>d.floor===mapFloor).map(d=>
+              {panel==='help'&&<><div className="eyebrow">VISITOR GUIDE</div><h2>參觀說明</h2><dl><dt>移動與轉向</dt><dd>↑ 前進、↓ 後退、← 左轉、→ 右轉。轉向後按 ↑，即可朝新的方向行走。按住畫面拖曳可環視四周。觸控裝置使用畫面方向鈕。</dd><dt>前往展間</dt><dd>幻境大廳的每一面弧形展牆，對應一個博物館或展覽。走進發光的門洞即可進入；展間盡頭的門洞會帶你回到原來的入口。標示「尚未建置」的展牆沒有門洞。</dd><dt>查看作品</dt><dd>點選畫作或雕塑可查看作品資料。關閉面板後，可從原地繼續參觀。</dd><dt>導覽與退出</dt><dd>「開始導覽」可依序切換觀賞位置。按 Esc 關閉面板或退出導覽，自由漫遊時按 Esc 可離開展廳。</dd></dl></>}
+              {panel==='map'&&<><div className="eyebrow">FLOOR PLAN</div><h2>{currentRoom?currentRoom.name:'幻境大廳'}</h2><Floorplan pose={pose} layout={layout} here={currentRoom} collection={collection}/><p className="map-caption"><i/>目前位置與朝向 · {location}</p>
+                <div className="jump-list"><h3>前往展廳</h3>{stops.map(d=>
                   <button key={d.id} onClick={()=>travel(d)} disabled={d.ready===false}
                     title={d.ready===false?'尚未建置':d.blurb}
                     aria-current={d.name===location?'true':undefined}>
@@ -210,7 +235,7 @@ export default function Museum({layout,collection,startInside=false}:{
         </dialog>
         {work&&<Focus work={work} note={layout.placements.find(p=>p.work===work.id)?.note} onClose={close}/>}
       </div>
-      <div className="control-bar"><div className="control-label"><Icon name="walk" size={18}/>漫遊操作</div><div className="hints"><span><kbd>↑</kbd><kbd>↓</kbd> 前進／後退</span><span><kbd>←</kbd><kbd>→</kbd> 轉向</span><span><Icon name="art" size={17}/>點選展品</span></div><button onClick={()=>setPanel('help')}>操作說明 <Icon name="help" size={15}/></button></div>
+      <div className="control-bar"><div className="control-label"><Icon name="walk" size={18}/>漫遊操作</div><div className="hints"><span><kbd>↑</kbd><kbd>↓</kbd> 前進／後退</span><span><kbd>←</kbd><kbd>→</kbd> 轉向</span><span>拖曳環視</span><span><Icon name="art" size={17}/>點選展品</span></div><button onClick={()=>setPanel('help')}>操作說明 <Icon name="help" size={15}/></button></div>
     </main><footer><span>My Museo</span><span>個人數位博物館</span></footer>
   </div>;
 }

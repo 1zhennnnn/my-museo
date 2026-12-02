@@ -1,6 +1,5 @@
 import { collection, isFlat, type Catalog, type Vec3, type WorkId } from './collection';
-import {atrium,openingRooms,screens,space,suites,upperY,type GalleryRoom} from './building';
-import {screenFace} from './screen';
+import {openingRooms,space,suites,type GalleryRoom} from './building';
 import { moonCourt, plinth, room, starGallery } from './room';
 
 export type SlotId = string;
@@ -27,12 +26,9 @@ export function getSlots(rooms:GalleryRoom[]):Record<string,Slot>{
   const wall=(id:string,name:string,x:number,y:number,z:number,yaw:number)=>{
     slots[id]={name,kind:'wall',center:[x,y+1.85,z],yaw,viewpoint:[x+Math.sin(yaw)*3.25,y+1.68,z+Math.cos(yaw)*3.25]};
   };
-  const westWall=atrium.minX+.19, northWall=atrium.minZ+.19;
-  wall('foyer-left','1F 序廳展牆',westWall+5.5,0,.25,Math.PI/2);
-  wall('foyer-pair','1F 序廳小幅展位',westWall+5.5,0,7.5,Math.PI/2);
-  wall('salon','2F 樓梯藝廊',atrium.minX+13,upperY,northWall,0);
-  wall('foyer-side','1F 大廳北牆',atrium.minX+5,0,northWall,0);
-  // A white box hangs along three walls; the fourth carries the way out.
+  // The hall has no walls to hang on — it carries the entrances, and the works
+  // hang in the galleries those entrances lead to. A white box hangs along
+  // three walls; the fourth carries the way out.
   for(const g of suites(rooms)){
     const label=g.name, depth=g.maxZ-g.minZ;
     (['a','b','c'] as const).forEach((key,i)=>
