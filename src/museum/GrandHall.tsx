@@ -3,9 +3,10 @@ import {useMemo,useEffect,useRef} from 'react';
 import {useFrame,useLoader} from '@react-three/fiber';
 import * as T from 'three';
 import {isFlat,type Vec3} from './collection';
-import {portals,returnPortals,screens,space,type Building,type GalleryRoom,type Hall,type Portal,type Screen} from './building';
-import {openingHalf,screenSegments} from './screen';
+import {portals,returnPortals,screens,space,type Building,type Hall,type Portal,type Screen} from './building';
+import {openingHalf,screenFace,screenSegments} from './screen';
 import {useRegistry} from './Registry';
+import {entranceFacts,type Layout} from './exhibition';
 import type {BoxSpec} from './room';
 
 function Block({p,s,color='#eeeae0',metal=false}:{p:Vec3;s:Vec3;color?:string;metal?:boolean}){
@@ -134,11 +135,30 @@ function Fragments({hall}:{hall:Hall}){
   return images.length?<Shards hall={hall} images={images}/>:null;
 }
 
+/** What an entrance tells the visitor before they walk through it. */
+export interface Entry {count:number; cover?:string}
+
+// The cover: the first work behind this doorway that has a picture, hung on
+// the screen beside the opening at the size a real print would be.
+function Cover({screen,url}:{screen:Screen;url:string}){
+  const tex=useLoader(T.TextureLoader,url);
+  const face=useMemo(()=>screenFace(screen,.16),[screen]);
+  const image=tex.image as {width:number;height:number};
+  const aspect=image?image.width/image.height:1.4;
+  const h=Math.min(2.1,2.4/Math.max(aspect,.7)), w=h*aspect;
+  useEffect(()=>{tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;},[tex]);
+  return <group position={[face.x,screen.base+2.35,face.z]} rotation={[0,face.yaw,0]}>
+    <mesh position={[0,0,-.03]}><planeGeometry args={[w+.14,h+.14]}/>
+      <meshStandardMaterial color="#26261f" roughness={.8}/></mesh>
+    <mesh><planeGeometry args={[w,h]}/><meshBasicMaterial map={tex} toneMapped={false}/></mesh>
+  </group>;
+}
+
 // One entrance: a curved screen with a rectangular doorway cut through it. The
 // facets stop where the opening starts, so the hole is cut in the geometry and
 // not merely painted on a solid wall. An entrance that is not yet built has no
 // opening at all — the screen stands closed, and says so.
-function Entrance({screen,portal}:{screen:Screen;portal:Portal}){
+function Entrance({screen,portal,entry}:{screen:Screen;portal:Portal;entry:Entry}){
   const half=screen.open?openingHalf(screen,portal.width):0;
   const glow=useGradient('#fdf8ea','#cdc5b2');
   const {solid,header}=useMemo(()=>({
@@ -162,6 +182,7 @@ function Entrance({screen,portal}:{screen:Screen;portal:Portal}){
       <boxGeometry args={[f.size[0]+.09,.08,f.size[2]]}/>
       <meshStandardMaterial color={screen.open?'#2a2a27':'#55534d'} roughness={.6}/>
     </mesh>)}
+    {entry.cover&&<Cover screen={screen} url={entry.cover}/>}
     {screen.open&&<>
       {/* Light standing in the doorway: the cue that it leads somewhere. */}
       <mesh position={[portal.x,portal.base+portal.height/2,portal.z]} rotation={[0,portal.yaw,0]}>
@@ -171,26 +192,34 @@ function Entrance({screen,portal}:{screen:Screen;portal:Portal}){
       <pointLight position={[portal.x+nx*1.9,portal.base+portal.height*.55,portal.z+nz*1.9]}
         intensity={34} distance={10} color="#fff4e2"/>
     </>}
-    <Sign portal={portal} y={portal.base+portal.height+.78}/>
+    <Sign portal={portal} entry={entry} arc={screen.radius} y={portal.base+portal.height+.78}/>
   </group>;
 }
 
-// The name of the museum or exhibition, on a plate above its doorway.
-function Sign({portal,y}:{portal:Portal;y:number}){
+// The name of the museum or exhibition, what is behind the doorway and how
+// much of it, on a plate above the opening.
+function Sign({portal,entry,y,arc}:{portal:Portal;entry:Entry;y:number;arc:number}){
   const texture=useMemo(()=>{
     const c=document.createElement('canvas');c.width=1024;c.height=256;
     const ctx=c.getContext('2d')!;
     ctx.fillStyle=portal.open?'#26261f':'#4a4740';ctx.fillRect(0,0,c.width,c.height);
     ctx.fillStyle=portal.open?'#f4efe1':'#cfc9bb';
     ctx.font='28px Georgia';ctx.fillText(portal.open?'ENTRANCE':'NOT YET BUILT',46,62);
+    ctx.textAlign='right';
+    ctx.font='30px "Fancy-FreeFont1",sans-serif';
+    ctx.fillText(entry.count+' 件展品',978,62);
+    ctx.textAlign='left';
     ctx.fillRect(46,84,932,2);
     ctx.font='74px "Fancy-FreeFont1",serif';ctx.fillText(portal.name,46,176,920);
     if(portal.blurb){ctx.font='30px "Fancy-FreeFont1",sans-serif';ctx.fillText(portal.blurb,48,226,916);}
     const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t;
-  },[portal.name,portal.blurb,portal.open]);
+  },[portal.name,portal.blurb,portal.open,entry.count]);
   useEffect(()=>()=>texture.dispose(),[texture]);
-  return <mesh position={[portal.x+Math.sin(portal.yaw)*.34,y,portal.z+Math.cos(portal.yaw)*.34]} rotation={[0,portal.yaw,0]}>
-    <planeGeometry args={[3.9,.975]}/><meshBasicMaterial map={texture} toneMapped={false}/>
+  // A flat plate on a curved wall has to stand clear of the arc's sagitta over
+  // its own width, or its ends sink into the screen.
+  const width=3.6, stand=.34+Math.max(0,arc-Math.sqrt(Math.max(0,arc*arc-width*width/4)));
+  return <mesh position={[portal.x+Math.sin(portal.yaw)*stand,y,portal.z+Math.cos(portal.yaw)*stand]} rotation={[0,portal.yaw,0]}>
+    <planeGeometry args={[width,.9]}/><meshBasicMaterial map={texture} toneMapped={false}/>
   </mesh>;
 }
 
@@ -234,8 +263,13 @@ function ReturnDoor({portal:p}:{portal:Portal}){
   </group>;
 }
 
-export function GrandHall({plan,rooms}:{plan:Building;rooms:GalleryRoom[]}){
-  const hall=plan.hall, doors=portals(rooms);
+export function GrandHall({plan,layout}:{plan:Building;layout:Layout}){
+  const rooms=layout.rooms, hall=plan.hall, doors=portals(rooms);
+  const {collection}=useRegistry();
+  // What each doorway says about itself is read off the exhibition, so hanging
+  // a work counts it at its entrance without anything being wired by hand.
+  const entries=useMemo(()=>new Map(rooms.map(room=>
+    [room.id,entranceFacts(layout,collection,room)] as const)),[rooms,layout,collection]);
   const solid=(b:BoxSpec,i:number)=><Block key={i} p={b.center} s={b.size}/>;
   return <group>
     <Platform hall={hall}/>
@@ -250,7 +284,8 @@ export function GrandHall({plan,rooms}:{plan:Building;rooms:GalleryRoom[]}){
     {/* One screen, one doorway and one white box per museum or exhibition:
         everything here is derived from the room data, so a category added in
         the studio brings its own entrance with it. */}
-    {screens(rooms).map(s=><Entrance key={s.id} screen={s} portal={doors.find(p=>p.id===s.id)!}/>)}
+    {screens(rooms).map(s=><Entrance key={s.id} screen={s} portal={doors.find(p=>p.id===s.id)!}
+      entry={entries.get(s.id)??{count:0}}/>)}
     {plan.walls.map(solid)}
     {returnPortals(rooms).map(p=><ReturnDoor key={'back-'+p.id} portal={p}/>)}
     {plan.galleries.map(g=><group key={g.id}>

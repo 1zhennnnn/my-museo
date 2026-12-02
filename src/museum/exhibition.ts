@@ -1,5 +1,5 @@
-import { collection, isFlat, type Catalog, type Vec3, type WorkId } from './collection';
-import {openingRooms,space,suites,type GalleryRoom} from './building';
+import { collection, isFlat, worksIn, type Catalog, type Vec3, type WorkId } from './collection';
+import {contains,openingRooms,space,suites,type GalleryRoom} from './building';
 import { moonCourt, plinth, room, starGallery } from './room';
 
 export type SlotId = string;
@@ -56,6 +56,27 @@ export interface Placement {
 export interface Stop { work: WorkId; position: Vec3; target: Vec3 }
 export interface Layout { rooms:GalleryRoom[]; placements: Placement[]; tour: Stop[] }
 export interface Snapshot { collection:Catalog; revision: number; layout: Layout }
+
+/** The works actually hanging in one gallery, found by where their slots are. */
+export function worksShown(layout:Layout,catalog:Catalog,room:GalleryRoom){
+  const g=suites(layout.rooms).find(s=>s.id===room.id);
+  if(!g)return [];
+  const slots=getSlots(layout.rooms);
+  return layout.placements.flatMap(p=>{
+    const centre=slots[p.slot]?.center, work=catalog[p.work];
+    return centre&&work&&contains(g,centre[0],centre[2])?[work]:[];
+  });
+}
+/**
+ * What an entrance says about itself. A built gallery describes what is hanging
+ * in it — which is what the visitor will actually find — and one that is not
+ * built yet describes the works in the collection waiting for it.
+ */
+export function entranceFacts(layout:Layout,catalog:Catalog,room:GalleryRoom){
+  const shown=worksShown(layout,catalog,room);
+  const works=shown.length?shown:worksIn(catalog,room);
+  return {count:works.length,cover:works.find(w=>w.image)?.image};
+}
 
 export function compatible(work: WorkId, slot: SlotId, collection:Catalog, slots:Slots) {
   return isFlat(collection[work]) === (slots[slot].kind === 'wall');

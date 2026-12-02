@@ -5,7 +5,7 @@ import Icon from './Icon';
 import { SceneBoundary } from './SceneBoundary';
 import { categories, type Catalog,type WorkId } from './collection';
 import { currentZone, type BoxSpec } from './room';
-import { getSlots, paintingWidth, type Layout } from './exhibition';
+import { entranceFacts, getSlots, paintingWidth, type Layout } from './exhibition';
 import {hallEntry,hallOf,hallReturn,suites,museumPlan,contains,destinations,portals,portalWidth,returnPortals,screens,space,type Destination,type Suite} from './building';
 import {arcPoints,openingHalf} from './screen';
 import type {Jump,Movement,Pose} from './Viewer';
@@ -89,6 +89,11 @@ export default function Museum({layout,collection,startInside=false}:{
   const location=currentRoom?.name??(inHall?'幻境大廳':currentZone(pose.x,pose.z));
   const [jump,setJump]=useState<Jump|null>(null);
   const stops=destinations(layout.rooms);
+  // Every entrance described from the collection itself: the name it was given,
+  // the first picture behind it and how many works are there. The doorway, the
+  // card you get near it and the standing list all read from this one place.
+  const facts=useMemo(()=>new Map(layout.rooms.map(room=>
+    [room.id,entranceFacts(layout,collection,room)] as const)),[layout,collection]);
   const travel=useCallback((d:Destination)=>{
     if(d.ready===false)return;
     setJump(j=>({at:d.at,yaw:d.yaw,n:(j?.n??0)+1}));
@@ -111,6 +116,17 @@ export default function Museum({layout,collection,startInside=false}:{
       travel(hallReturn(layout.rooms,p.id));return;
     }
   },[pose,entered,panel,atEntrance,station,layout.rooms,travel]);
+  // Standing near an entrance brings up what is behind it, the same way
+  // standing near a work brings up its caption.
+  const nearEntrance=useMemo(()=>{
+    if(currentRoom)return null;
+    let found:ReturnType<typeof portals>[number]|null=null, nearest=8.5;
+    for(const p of portals(layout.rooms)){
+      const d=Math.hypot(pose.x-p.x,pose.z-p.z);
+      if(d<nearest){nearest=d;found=p;}
+    }
+    return found;
+  },[pose,layout.rooms,currentRoom]);
   const frame=useRef<HTMLDivElement>(null),dialog=useRef<HTMLDialogElement>(null);
   const pad=useRef(new Set<Movement>());
   const close=useCallback(()=>{setPanel(p=>fromCatalog&&p&&p in collection?'catalog':null);setFromCatalog(false);},[fromCatalog]);
@@ -203,6 +219,27 @@ export default function Museum({layout,collection,startInside=false}:{
             onLostPointerCapture={()=>pad.current.delete(d)} onPointerUp={()=>pad.current.delete(d)} onPointerCancel={()=>pad.current.delete(d)}>{['▲','◀','▼','▶'][i]}</button>)}</div>}
         </>}
         {atEntrance&&<div className="entry-screen"><Icon name="museum" size={34}/><h2>展廳入口</h2><button className="tour-start" onClick={()=>{setEntered(true);setReset(x=>x+1);setAtEntrance(false);}}>進入展廳</button></div>}
+        {/* The standing list of galleries: always on screen, never buried in a
+            dialog, and derived from the rooms so a new one simply appears. */}
+        {ready&&!atEntrance&&<nav className="gallery-rail" aria-label="展間列表">
+          {stops.map(d=>{const info=facts.get(d.id);return <button key={d.id} onClick={()=>travel(d)}
+            disabled={d.ready===false} title={d.ready===false?'尚未建置':d.blurb}
+            aria-current={d.name===location?'true':undefined}>
+            {info?.cover?<img src={info.cover} alt=""/>:<i aria-hidden="true"><Icon name="museum" size={15}/></i>}
+            <span><strong>{d.name}</strong>
+              <small>{d.ready===false?'尚未建置':info?info.count+' 件展品':'所有入口'}</small></span>
+          </button>;})}
+        </nav>}
+        {ready&&!atEntrance&&station===null&&!currentRoom&&<div className={'proximity entrance'+(nearEntrance&&!panel?' shown':'')} aria-live="polite">
+          {nearEntrance&&<>
+            {facts.get(nearEntrance.id)?.cover&&<img src={facts.get(nearEntrance.id)!.cover} alt=""/>}
+            <span><strong>{nearEntrance.name}</strong>
+              <small>{facts.get(nearEntrance.id)?.count??0} 件展品{nearEntrance.open&&nearEntrance.blurb?' · '+nearEntrance.blurb:''}</small></span>
+            {nearEntrance.open
+              ? <button className="tour-start" onClick={()=>{const d=stops.find(x=>x.id===nearEntrance.id);if(d)travel(d);}}><Icon name="walk" size={16}/>進入展間</button>
+              : <em>尚未建置</em>}
+          </>}
+        </div>}
         {ready&&!atEntrance&&station===null&&<div className={'proximity'+(nearItem&&!panel?' shown':'')} aria-live="polite">
           {nearItem&&<><strong>{nearItem.title}</strong><small>{nearItem.artist} · {nearItem.date}</small>
           <button className="tour-start" onClick={()=>inspect(nearItem.id)}>查看作品 <kbd>Enter</kbd></button></>}

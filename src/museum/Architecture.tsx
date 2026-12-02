@@ -250,7 +250,7 @@ export function Architecture({layout,editing,plan}:{layout:Layout;editing:boolea
     <color attach="background" args={['#d9cfbb']}/>
     <pointLight position={[1.9,3.4,-2.6]} color="#ffdda9" intensity={13} distance={10}/>
     <Atmosphere plan={plan}/>
-    <GrandHall plan={plan} rooms={layout.rooms}/><Wings/><Arcade/>
+    <GrandHall plan={plan} layout={layout}/><Wings/><Arcade/>
     <Timber x={0} z={1.84} w={18.27} d={21.76}/>
     <Block p={[0,room.height+.08,1.84]} s={[18.27,.16,21.76]} map={plaster}/>
     {[...solidWalls,lintel].map((b,i)=><Block key={i} p={b.center} s={b.size} map={plaster}/>)}

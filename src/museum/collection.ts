@@ -18,6 +18,20 @@ export function coverOf(category: Category) {
   return category.works.find(w => w.image)?.image;
 }
 
+/**
+ * The works belonging to one division of the collection — a museum, or one
+ * exhibition within it. A gallery and its entrance are described from this, so
+ * the count on a doorway is the count of what is actually behind it rather
+ * than a number kept in step by hand.
+ */
+export function worksIn(catalog: Catalog, division: {museum?: string; exhibition?: string}) {
+  const {museum, exhibition} = division;
+  if (!museum && !exhibition) return [];
+  return Object.values(catalog).filter(w =>
+    (!museum || (w.museum?.trim() || UNFILED) === museum) &&
+    (!exhibition || w.exhibition?.trim() === exhibition));
+}
+
 // The collection is divided by the museums and exhibitions the visitor went to,
 // which is a different thing from the 3D rooms it may later be hung in.
 export function categories(catalog: Catalog): Category[] {
