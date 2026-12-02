@@ -6,18 +6,25 @@ export interface GalleryRoom {id:string;name:string;floor:Floor}
 export const openingRooms:GalleryRoom[]=[
   {id:'prints',name:'版畫研究室',floor:2},{id:'paintings',name:'繪畫研究室',floor:1},
 ];
-export const atrium:Bounds={minX:-39,maxX:-19,minZ:-13,maxZ:12};
-export const stairs={minX:-29.5,maxX:-24.5,minZ:-4.5,maxZ:6.5,count:28};
+// Gallery proportions, after a real modern museum: a wide atrium with a long
+// run of stairs, and suites big enough to stand back from a large canvas.
+// Everything below derives from these, so the building can be re-proportioned
+// here rather than by hunting coordinates through the geometry.
+// atrium.maxX is fixed at -19 because that is where the original wing joins.
+export const atrium:Bounds={minX:-57,maxX:-19,minZ:-19,maxZ:17};
+export const suite={width:17,minZ:-19,maxZ:-4.5};
+export const stairs={minX:-31.5,maxX:-25.5,minZ:-4.5,maxZ:9.5,count:34};
 export const upperY=6;
 export const roofY=13.2;
-export const entrance:Vec3=[-33.1,eyeHeight,10.35];
+export const entrance:Vec3=[(atrium.minX+atrium.maxX)/2,eyeHeight,atrium.maxZ-5.4];
 export const floorAt=(y:number):Floor=>y>=upperY-.12?2:1;
 export function contains(b:Bounds,x:number,z:number){return x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;}
 export function suites(rooms:GalleryRoom[]){
   const counts={1:0,2:0};
   return rooms.map(room=>{
-    const maxX=atrium.minX-10*counts[room.floor]++;
-    return {...room,base:room.floor===2?upperY:0,minX:maxX-10,maxX,minZ:-13,maxZ:-4.5};
+    const maxX=atrium.minX-suite.width*counts[room.floor]++;
+    return {...room,base:room.floor===2?upperY:0,minX:maxX-suite.width,maxX,
+      minZ:suite.minZ,maxZ:suite.maxZ};
   });
 }
 export type Suite=ReturnType<typeof suites>[number];
@@ -29,14 +36,14 @@ export interface Destination {id:string;name:string;floor:Floor;at:Vec3;yaw:numb
 export function destinations(rooms:GalleryRoom[]):Destination[]{
   const fixed:Destination[]=[
     {id:'entrance',name:'入口門廊',floor:1,at:[entrance[0],0,entrance[2]],yaw:0},
-    {id:'atrium',name:'中央大廳',floor:1,at:[-33,0,2],yaw:0},
+    {id:'atrium',name:'中央大廳',floor:1,at:[atrium.minX+9,0,atrium.maxZ-11],yaw:0},
     {id:'west',name:'西展廳',floor:1,at:[-12,0,2],yaw:0},
     {id:'arch',name:'連拱畫廊',floor:1,at:[0,0,-11],yaw:0},
     {id:'hall',name:'畫作展廳',floor:1,at:[0,0,2.6],yaw:0},
-    {id:'upper',name:'上層展廊',floor:2,at:[-33,upperY,-8],yaw:0},
+    {id:'upper',name:'上層展廊',floor:2,at:[atrium.minX+9,upperY,stairs.minZ-5],yaw:0},
   ];
   const rows=suites(rooms).map(g=>({
-    id:g.id,name:g.name,floor:g.floor,at:[g.minX+5,g.base,-8.6] as Vec3,yaw:0,
+    id:g.id,name:g.name,floor:g.floor,at:[g.minX+suite.width/2,g.base,g.maxZ-5.5] as Vec3,yaw:0,
   }));
   return [...fixed,...rows];
 }
@@ -53,8 +60,12 @@ function wallZ(z:number,start:number,end:number,base:number,top:number){
 const doorA=-10.4,doorB=-7.5;
 export function museumPlan(rooms:GalleryRoom[]){
   const galleries=suites(rooms), walls:BoxSpec[]=[
-    box(-34.8,1.65,0,5.5,3.3,.32),wallZ(-13,-39,-19,0,roofY),wallZ(12,-39,-19,0,roofY),
-    wallX(-19,-13,-1.65,0,roofY),wallX(-19,1.65,12,0,roofY),wallX(-19,-1.65,1.65,3.6,roofY),
+    box(atrium.minX+9,1.65,0,7.5,3.3,.32),
+    wallZ(atrium.minZ,atrium.minX,atrium.maxX,0,roofY),
+    wallZ(atrium.maxZ,atrium.minX,atrium.maxX,0,roofY),
+    wallX(atrium.maxX,atrium.minZ,-1.65,0,roofY),
+    wallX(atrium.maxX,1.65,atrium.maxZ,0,roofY),
+    wallX(atrium.maxX,-1.65,1.65,3.6,roofY),
   ];
   const partition=(x:number,start:number,end:number,base:number,top:number,open:boolean)=>{
     if(!open){walls.push(wallX(x,start,end,base,top));return;}
@@ -63,17 +74,17 @@ export function museumPlan(rooms:GalleryRoom[]){
   for(const floor of [1,2] as const){
     const base=floor===2?upperY:0,top=floor===2?roofY:upperY;
     const row=galleries.filter(g=>g.floor===floor);
-    partition(-39,-13,12,base,top,row.length>0);
+    partition(atrium.minX,atrium.minZ,atrium.maxZ,base,top,row.length>0);
     row.forEach((g,i)=>{
       walls.push(wallZ(g.minZ,g.minX,g.maxX,base,top),wallZ(g.maxZ,g.minX,g.maxX,base,top));
       partition(g.minX,g.minZ,g.maxZ,base,top,i<row.length-1);
     });
   }
   const guards=[
-    box((-39+stairs.minX)/2,upperY+.53,stairs.minZ,stairs.minX+39,1.06,.09),
-    box((stairs.maxX-19)/2,upperY+.53,stairs.minZ,-19-stairs.maxX,1.06,.09),
+    box((atrium.minX+stairs.minX)/2,upperY+.53,stairs.minZ,stairs.minX-atrium.minX,1.06,.09),
+    box((stairs.maxX+atrium.maxX)/2,upperY+.53,stairs.minZ,atrium.maxX-stairs.maxX,1.06,.09),
   ];
-  const pedestals=galleries.map(g=>box(g.minX+2.3,g.base+.465,-6.7,1.48,.93,1.48));
+  const pedestals=galleries.map(g=>box(g.minX+suite.width/2,g.base+.465,g.maxZ-3.6,1.48,.93,1.48));
   const obstacles=[...solidWalls,...courtWalls,...starWalls,...piers,plinth,...walls,...guards,...pedestals].map(b=>({
     ...footprint(b),bottom:b.center[1]-b.size[1]/2,top:b.center[1]+b.size[1]/2,
   }));

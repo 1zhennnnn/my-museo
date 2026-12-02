@@ -3,7 +3,7 @@ import {useMemo,useEffect} from 'react';
 import {useLoader} from '@react-three/fiber';
 import * as T from 'three';
 import type {Vec3} from './collection';
-import {stairs,upperY,type Building} from './building';
+import {atrium,roofY,stairs,suite,upperY,type Building} from './building';
 import type {BoxSpec} from './room';
 
 function Block({p,s,color='#eeeae0',metal=false}:{p:Vec3;s:Vec3;color?:string;metal?:boolean}){
@@ -42,12 +42,16 @@ function WallText({p,yaw=0,width,height,title,lines,dark=false}:{p:Vec3;yaw?:num
 }
 export function GrandHall({plan}:{plan:Building}){
   const n=stairs.count,rise=upperY/n,run=(stairs.maxZ-stairs.minZ)/n,midX=(stairs.minX+stairs.maxX)/2;
+  const hallX=(atrium.minX+atrium.maxX)/2, hallW=atrium.maxX-atrium.minX;
+  const hallZ=(atrium.minZ+atrium.maxZ)/2, hallD=atrium.maxZ-atrium.minZ;
+  // The upper floor plate spans the atrium behind the stair head.
+  const deckZ=(atrium.minZ+stairs.minZ)/2, deckD=stairs.minZ-atrium.minZ;
   const solid=(b:BoxSpec,i:number)=><Block key={i} p={b.center} s={b.size}/>;
   return <group>
     {plan.walls.map(solid)}
-    <Timber x={-29} z={-.5} w={20} d={25}/>
-    <Block p={[-29,upperY-.16,-8.75]} s={[20,.32,8.5]} color="#d8d2c4"/>
-    <Timber x={-29} z={-8.75} y={upperY+.001} w={20} d={8.5}/>
+    <Timber x={hallX} z={hallZ} w={hallW} d={hallD}/>
+    <Block p={[hallX,upperY-.16,deckZ]} s={[hallW,.32,deckD]} color="#d8d2c4"/>
+    <Timber x={hallX} z={deckZ} y={upperY+.001} w={hallW} d={deckD}/>
     {Array.from({length:n},(_,i)=>{
       const h=(i+1)*rise,z=stairs.maxZ-(i+.5)*run;
       return <group key={i}><Block p={[midX,h/2,z]} s={[5,h,run+.005]} color="#c5bba8"/>
@@ -56,25 +60,25 @@ export function GrandHall({plan}:{plan:Building}){
     {[stairs.minX,stairs.maxX].map(x=><Rail key={x} x1={x} x2={x} y1={.05} y2={upperY} z1={stairs.maxZ} z2={stairs.minZ}/>)}
     {plan.guards.map((g,i)=><Rail key={i} x1={g.center[0]-g.size[0]/2} x2={g.center[0]+g.size[0]/2} y1={upperY} y2={upperY} z1={stairs.minZ} z2={stairs.minZ}/>)}
     {/* A recessed daylight lantern breaks up the double-height ceiling. */}
-    <Block p={[-29,9.32,-.5]} s={[20,.24,25]} color="#e5e1d8"/>
-    {[-33,-25].map(x=><Block key={x} p={[x,9.04,-1]} s={[.16,.34,16]} color="#c7c3b7"/>)}
-    <mesh position={[-29,9.18,-1]} rotation={[Math.PI/2,0,0]}><planeGeometry args={[8,16]}/><meshBasicMaterial color="#fff8e9" toneMapped={false}/></mesh>
-    {[-8,-5,-2,1,4,7].map(z=><Block key={z} p={[-29,9.07,z]} s={[8.1,.19,.07]} color="#c8c3b6"/>)}
-    {[-35.9,-30,-22.3].map(x=><group key={x}>
-      <Block p={[x,4.04,-8.7]} s={[.37, .44,8.4]} color="#d6cfc2"/>
-      <Block p={[x,2.08,-4.95]} s={[.36,4.16,.36]} color="#d9d1c2"/>
+    <Block p={[hallX,roofY-.08,hallZ]} s={[hallW,.24,hallD]} color="#e5e1d8"/>
+    {[hallX-hallW*.21,hallX+hallW*.21].map(x=><Block key={x} p={[x,roofY-.28,hallZ]} s={[.16,.34,hallD*.62]} color="#c7c3b7"/>)}
+    <mesh position={[hallX,roofY-.22,hallZ]} rotation={[Math.PI/2,0,0]}><planeGeometry args={[hallW*.42,hallD*.6]}/><meshBasicMaterial color="#fff8e9" toneMapped={false}/></mesh>
+    {[-9,-5.4,-1.8,1.8,5.4,9].map(z=><Block key={z} p={[hallX,roofY-.33,hallZ+z]} s={[hallW*.43,.19,.07]} color="#c8c3b6"/>)}
+    {[.14,.5,.86].map(f=><group key={f}>
+      <Block p={[atrium.minX+hallW*f,upperY-1.96,deckZ]} s={[.37,.44,deckD*.96]} color="#d6cfc2"/>
+      <Block p={[atrium.minX+hallW*f,2.08,stairs.minZ-.45]} s={[.36,4.16,.36]} color="#d9d1c2"/>
     </group>)}
-    <WallText p={[-38.88,2.05,3]} yaw={Math.PI/2} width={7.8} height={3.5} title="光與形之間" lines={['BETWEEN LIGHT & FORM','1F　繪畫、雕塑與館藏','2F　版畫與特展','沿中央階梯前往樓上展廊。']} dark/>
-    <WallText p={[-32.2,upperY-1,-4.32]} width={2.8} height={.96} title="二樓展廊" lines={['UPPER GALLERIES']}/>
-    <pointLight position={[-30,7.7,2]} intensity={85} distance={23} color="#fff0da"/>
+    <WallText p={[atrium.minX+.12,2.05,atrium.maxZ-9]} yaw={Math.PI/2} width={7.8} height={3.5} title="光與形之間" lines={['BETWEEN LIGHT & FORM','1F　繪畫、雕塑與館藏','2F　版畫與特展','沿中央階梯前往樓上展廊。']} dark/>
+    <WallText p={[hallX-3,upperY-1,stairs.minZ+.18]} width={2.8} height={.96} title="二樓展廊" lines={['UPPER GALLERIES']}/>
+    <pointLight position={[hallX,roofY-5,hallZ+4]} intensity={190} distance={42} color="#fff0da"/>
     {plan.galleries.map(g=><group key={g.id}>
-      <Timber x={g.minX+5} z={-8.75} y={g.base+.003} w={10} d={8.5}/>
-      <Block p={[g.minX+5,g.base+4.38,-8.75]} s={[10,.16,8.5]} color="#eeeae2"/>
-      <Block p={[g.minX+5,g.base+4.22,-10.4]} s={[7.8,.04,.055]} color="#484945"/>
-      {[2.55,7.45].map(x=><mesh key={x} position={[g.minX+x,g.base+4.08,-10.4]} rotation={[.66,0,0]}>
+      <Timber x={g.minX+suite.width/2} z={(g.minZ+g.maxZ)/2} y={g.base+.003} w={suite.width} d={g.maxZ-g.minZ}/>
+      <Block p={[g.minX+suite.width/2,g.base+upperY-1.62,(g.minZ+g.maxZ)/2]} s={[suite.width,.16,g.maxZ-g.minZ]} color="#eeeae2"/>
+      <Block p={[g.minX+suite.width/2,g.base+upperY-1.78,g.minZ+2.6]} s={[suite.width*.78,.04,.055]} color="#484945"/>
+      {[.28,.72].map(f=><mesh key={f} position={[g.minX+suite.width*f,g.base+upperY-1.92,g.minZ+2.6]} rotation={[.66,0,0]}>
         <cylinderGeometry args={[.075,.095,.2,12]}/><meshStandardMaterial color="#41413b"/></mesh>)}
-      <pointLight position={[g.minX+5,g.base+3.7,-9]} intensity={15} distance={9} color="#fff2dc"/>
-      <WallText p={[g.maxX+.115,g.base+1.59,-10.96]} yaw={Math.PI/2} width={.84} height={.38} title={g.name} lines={[g.floor+'F  /  GALLERY']}/>
+      <pointLight position={[g.minX+suite.width/2,g.base+upperY-2.3,(g.minZ+g.maxZ)/2]} intensity={46} distance={20} color="#fff2dc"/>
+      <WallText p={[g.maxX+.115,g.base+1.59,g.minZ+2.2]} yaw={Math.PI/2} width={.84} height={.38} title={g.name} lines={[g.floor+'F  /  GALLERY']}/>
     </group>)}
   </group>;
 }

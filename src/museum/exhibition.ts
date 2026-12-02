@@ -1,5 +1,5 @@
 import { collection, isFlat, type Catalog, type Vec3, type WorkId } from './collection';
-import {openingRooms,suites,upperY,type GalleryRoom} from './building';
+import {atrium,openingRooms,suite,suites,upperY,type GalleryRoom} from './building';
 import { plinth } from './room';
 
 export type SlotId = string;
@@ -24,16 +24,19 @@ export function getSlots(rooms:GalleryRoom[]):Record<string,Slot>{
   const wall=(id:string,name:string,x:number,y:number,z:number,yaw:number)=>{
     slots[id]={name,kind:'wall',center:[x,y+1.85,z],yaw,viewpoint:[x+Math.sin(yaw)*3.25,y+1.68,z+Math.cos(yaw)*3.25]};
   };
-  wall('foyer-left','1F 序廳展牆',-35.85,0,.25,0);
-  wall('foyer-pair','1F 序廳小幅展位',-33.42,0,.25,0);
-  wall('salon','2F 樓梯藝廊',-27,upperY,-12.83,0);
-  wall('foyer-side','1F 大廳北牆',-34,0,-12.83,0);
+  const westWall=atrium.minX+.19, northWall=atrium.minZ+.19;
+  wall('foyer-left','1F 序廳展牆',westWall+5.5,0,.25,Math.PI/2);
+  wall('foyer-pair','1F 序廳小幅展位',westWall+5.5,0,7.5,Math.PI/2);
+  wall('salon','2F 樓梯藝廊',atrium.minX+13,upperY,northWall,0);
+  wall('foyer-side','1F 大廳北牆',atrium.minX+5,0,northWall,0);
   for(const g of suites(rooms)){
     const label=g.floor+'F '+g.name;
-    wall(g.id+'-a',label+' · 北牆 A',g.minX+2.55,g.base,-12.82,0);
-    wall(g.id+'-b',label+' · 北牆 B',g.minX+7.45,g.base,-12.82,0);
-    wall(g.id+'-c',label+' · 南牆',g.minX+6.7,g.base,-4.68,Math.PI);
-    slots[g.id+'-stand']={name:label+' · 展示台',kind:'plinth',center:[g.minX+2.3,g.base+1.85,-6.7],yaw:0,viewpoint:[g.minX+4.6,g.base+1.68,-8.55]};
+    wall(g.id+'-a',label+' · 北牆 A',g.minX+suite.width*.28,g.base,g.minZ+.18,0);
+    wall(g.id+'-b',label+' · 北牆 B',g.minX+suite.width*.72,g.base,g.minZ+.18,0);
+    wall(g.id+'-c',label+' · 南牆',g.minX+suite.width*.5,g.base,g.maxZ-.18,Math.PI);
+    slots[g.id+'-stand']={name:label+' · 展示台',kind:'plinth',
+      center:[g.minX+suite.width/2,g.base+1.85,g.maxZ-3.6],yaw:0,
+      viewpoint:[g.minX+suite.width/2,g.base+1.68,g.maxZ-6.6]};
   }
   return slots;
 }
@@ -62,9 +65,9 @@ export function makeStop(p: Placement,slots:Slots): Stop {
   return {work:p.work, position:slot.viewpoint, target:slot.center};
 }
 export function paintingWidth(p: Placement,work=collection[p.work]) {
-  const available = p.slot === 'north' ? 4.4 : 3.0;
-  const baseWidth = p.work === 'renoir' ? 2.05 : 4.4;
-  return Math.min(available,baseWidth,2.55*(work.aspect??1)) * p.scale;
+  const available = p.slot === 'north' ? 5.2 : 4.6;
+  const baseWidth = p.work === 'renoir' ? 2.6 : 5.2;
+  return Math.min(available,baseWidth,3.2*(work.aspect??1)) * p.scale;
 }
 const initial = [place('seurat','north'), place('renoir','east'), place('fold','plinth')];
 const newWorks=[place('bath','foyer-pair'),place('paris','foyer-side'),place('lilies','foyer-left'),place('wave','salon'),place('bedroom','prints-a')];
