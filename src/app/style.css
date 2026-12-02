@@ -180,17 +180,30 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
   display:flex;flex-direction:column;opacity:1;transition:opacity .6s ease}
 .landing.leaving{opacity:0}
 
-.landing-wall{position:absolute;inset:-12% -4%;display:grid;grid-template-columns:repeat(3,1fr);
-  gap:2.2vw;transform:rotate(-7deg) scale(1.22);pointer-events:none}
-.landing-column{display:flex;flex-direction:column;gap:2.2vw;will-change:transform;
-  animation:landing-drift linear infinite}
-.landing-column:nth-child(even){animation-direction:reverse}
-.landing-column img{width:100%;display:block;border-radius:3px;object-fit:cover;
-  box-shadow:0 18px 50px #0000005e}
-@keyframes landing-drift{from{transform:translateY(0)}to{transform:translateY(-33.333%)}}
+/* The opening cube. Six works, nine tiles each, turning a layer at a time.
+   Pure CSS 3D so the front door still paints with no WebGL at all. */
+.cube-stage{position:absolute;inset:0 2% 0 38%;display:grid;place-items:center;
+  --cubie:clamp(44px,6.4vw,84px);--half:calc(var(--cubie)/2);
+  perspective:1500px;touch-action:none;cursor:grab}
+.cube-stage:active{cursor:grabbing}
+.cube-rig{position:relative;width:0;height:0;transform-style:preserve-3d;
+  transition:opacity .9s ease}
+.cube-slice{position:absolute;transform-style:preserve-3d}
+.cubie{position:absolute;width:var(--cubie);height:var(--cubie);
+  margin-left:calc(var(--half)*-1);margin-top:calc(var(--half)*-1);transform-style:preserve-3d}
+.cubie-face{position:absolute;inset:0;background-size:300% 300%;background-color:#14130f;
+  border:1px solid #0000004d;box-shadow:inset 0 0 14px #00000038}
+.cubie-face.inner{background:#15140f}
+/* Only while flying through: a layer turn must never be eased by this. */
+.cube-stage.blown .cubie{transition:transform .92s cubic-bezier(.62,0,.3,1)}
+.cube-stage.blown .cube-rig{opacity:0;transition:opacity .9s .22s ease}
+.cube-stage.blown{animation:cube-through .92s cubic-bezier(.62,0,.3,1) both}
+@keyframes cube-through{to{transform:scale(5.2)}}
 
+/* Weighted to the left, where the title is: the cube on the right has to stay
+   legible, which a centred vignette put out. */
 .landing-veil{position:absolute;inset:0;pointer-events:none;
-  background:radial-gradient(118% 88% at 22% 44%,#17150fe8 36%,#17150fb0 64%,#17150f72 100%)}
+  background:linear-gradient(96deg,#17150f 4%,#17150fef 32%,#17150fab 52%,#17150f42 72%,#17150f8a 100%)}
 
 .landing-top,.landing-foot{position:relative;z-index:2;display:flex;align-items:center;
   justify-content:space-between;gap:16px;width:min(1460px,90%);margin:auto}
@@ -201,7 +214,9 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
 .landing-top .text-link:hover{color:#fff;border-color:#fff}
 
 .landing-body{position:relative;z-index:2;width:min(1460px,90%);margin:auto;flex:1;
-  display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  pointer-events:none}
+.landing-body button,.landing-body a{pointer-events:auto}
 
 .landing-eyebrow{display:flex;align-items:center;gap:10px;margin:0 0 18px;
   font:600 11px/1.5 Georgia,var(--han),serif;letter-spacing:2.6px;color:#e0c49f;
@@ -226,19 +241,24 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
   box-shadow:0 10px 34px #0000005c;transition:transform .25s ease,background .25s ease}
 .landing-enter:hover{transform:translateY(-2px);background:#fff}
 .landing-hint{font-size:13px;color:#9d9484}
+.landing-skip{margin-top:26px;font-size:12.5px;color:#8e8779;text-decoration:underline;
+  text-underline-offset:4px;opacity:0;animation:landing-rise 1s 1.3s ease both}
+.landing-skip:hover{color:#d9cdb6}
 
 .landing-foot{padding:0 0 26px;font-size:12.5px;color:#8e8779;
   opacity:0;animation:landing-rise 1s 1.2s ease both}
 
 @keyframes landing-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 
+@media(max-width:1100px){.cube-stage{inset:0 2% 0 24%}}
 @media(max-width:700px){
-  .landing-wall{grid-template-columns:repeat(2,1fr)}
+  .cube-stage{inset:0;perspective:900px;--cubie:clamp(38px,13vw,58px);align-items:start;padding-top:14vh}
+  .landing-veil{background:linear-gradient(185deg,#17150f52 0%,#17150fc4 38%,#17150f 62%)}
   .landing-foot{flex-direction:column;align-items:flex-start;gap:5px}
   .landing-actions{flex-direction:column;align-items:flex-start;gap:11px}
 }
 @media(prefers-reduced-motion:reduce){
-  .landing-column{animation:none}
+  .cube-stage.blown,.cube-stage.blown .cubie{animation:none;transition:none}
   .landing *{animation-duration:.01ms!important;animation-delay:0ms!important}
   .landing{transition:none}
 }
