@@ -303,7 +303,7 @@ export function GrandHall({plan,layout}:{plan:Building;layout:Layout}){
       <pointLight position={[(g.minX+g.maxX)/2,g.base+space.height-2,(g.minZ+g.maxZ)/2]} intensity={120} distance={34} color="#fff6ea"/>
       {/* Even fill so the white box reads flat and the works carry the contrast. */}
       {[-.26,.26].map(f=><pointLight key={f} position={[g.minX+space.width*(.5+f),g.base+space.height-2.4,(g.minZ+g.maxZ)/2]} intensity={70} distance={26} color="#fffaf2"/>)}
-      <WallText p={[g.maxX+.115,g.base+1.59,g.minZ+2.2]} yaw={Math.PI/2} width={.84} height={.38} title={g.name} lines={[g.floor+'F  /  GALLERY']}/>
+      <WallText p={[g.maxX+.115,g.base+1.59,g.minZ+2.2]} yaw={Math.PI/2} width={.84} height={.38} title={g.name} lines={[g.exhibition?'EXHIBITION':'MUSEUM']}/>
     </group>)}
   </group>;
 }

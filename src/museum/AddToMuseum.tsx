@@ -1,7 +1,7 @@
 'use client';
 import {useRef,useState} from 'react';
 import {categories,UNFILED,type Catalog,type Work} from './collection';
-import type {GalleryRoom,Floor} from './building';
+import type {GalleryRoom} from './building';
 
 export function AddToMuseum({rooms,collection,onWork,onRoom}:{
   rooms:GalleryRoom[];collection:Catalog;onWork:(work:Work)=>void;onRoom:(room:GalleryRoom)=>void;
@@ -22,11 +22,13 @@ export function AddToMuseum({rooms,collection,onWork,onRoom}:{
     if(mode==='room'){
       const museum=String(form.get('roomMuseum')??'').trim();
       const exhibition=String(form.get('roomExhibition')??'').trim();
-      const floor=Number(form.get('floor')) as Floor;
       const name=exhibition||museum;
       if(!name){setError('請填寫博物館或展覽名稱。');return;}
-      if(rooms.some(r=>r.floor===floor&&r.name===name)){setError('此樓層已有同名展廳。');return;}
-      onRoom({id:crypto.randomUUID(),name,floor,museum:museum||undefined,exhibition:exhibition||undefined});
+      if(rooms.some(r=>r.name===name)){setError('已經有同名的展間了。');return;}
+      // The museum has one level: every space is detached and reached from the
+      // hall, so there is no floor for the visitor to choose. The field stays
+      // in the data for configurations saved before that was true.
+      onRoom({id:crypto.randomUUID(),name,floor:1,museum:museum||undefined,exhibition:exhibition||undefined});
       dialog.current?.close();return;
     }
     setBusy(true);setError('');
@@ -53,12 +55,14 @@ export function AddToMuseum({rooms,collection,onWork,onRoom}:{
           <div className="form-pair"><label>媒材<input name="medium"/></label><label>參觀博物館<input name="museum" list="museum-list"/></label></div>
           <label>展覽名稱<input name="exhibition" list="exhibition-list" placeholder="沒有特展可留空"/></label>
           <label>作品介紹<textarea name="description" rows={2}/></label>
+          <label>個人筆記<textarea name="note" rows={2} maxLength={2000} placeholder="當天看到這件作品的想法，只有你會寫這一欄"/></label>
+          <small>個人筆記只屬於你。系統不會改寫，也不會替你猜測。</small>
         </>:<>
           <label>博物館<input name="roomMuseum" list="museum-list" maxLength={60} placeholder="例：芝加哥藝術博物館"/></label>
           <label>展覽名稱<input name="roomExhibition" list="exhibition-list" maxLength={60} placeholder="整館收藏可留空"/></label>
-          <label>樓層<select name="floor"><option value="1">1F 地面層</option><option value="2">2F 上層展廊</option></select></label>
-          <p>展廳依你參觀的博物館或展覽命名。填了展覽就以展覽為名，否則以博物館為名。
-             新展廳接在所選樓層末端，設有三個牆面展位及一座雕塑台，儲存配置後即可進場。</p>
+          <p>展間依你參觀的博物館或展覽命名。填了展覽就以展覽為名，否則以博物館為名。
+             每個展間都是獨立的空間，在幻境大廳多開一道門進出，設有八個牆面展位與一座展示台。
+             儲存配置後即可進場。</p>
         </>}
         <datalist id="museum-list">{museums.map(m=><option key={m} value={m}/>)}</datalist>
         <datalist id="exhibition-list">{exhibitions.map(e=><option key={e} value={e}/>)}</datalist>

@@ -5,12 +5,12 @@ import * as T from 'three';
 import {Architecture} from './Architecture';
 import {eyeHeight,studioSpawn} from './room';
 import type {Layout, SlotId, Stop} from './exhibition';
-import {museumPlan,walkStep,hallEntry,type Building} from './building';
+import {destinations,museumPlan,walkStep,hallEntry,type Building} from './building';
 import {getSlots} from './exhibition';
 import {Registry} from './Registry';
 import {EffectComposer,SSAO} from '@react-three/postprocessing';
 import {BlendFunction} from 'postprocessing';
-import type {Catalog,WorkId} from './collection';
+import type {Catalog,Vec3,WorkId} from './collection';
 
 export type Movement='forward'|'back'|'left'|'right';
 // `n` rises on every request so jumping twice to the same gallery still fires.
@@ -33,8 +33,16 @@ function Navigator(props:Controls & {plan:Building}){
   const rig=useMemo(()=>new T.Group(),[]);
   const saved=useRef<{position:T.Vector3;yaw:number;pitch:number}|null>(null);
   const keys=useRef(new Set<string>()), elapsed=useRef(1);
-  // A new array each render would re-seat the camera every frame.
-  const start=useMemo(()=>props.onSlot?studioSpawn:hallEntry(props.layout.rooms),[props.onSlot,props.layout.rooms]);
+  // Where a session begins. A visit starts on the hall platform; the curation
+  // studio starts inside the first gallery it can edit, since the spaces are
+  // detached and the old wing it used to open in has no slots worth placing a
+  // work on. Memoised because a new array each render would re-seat the camera
+  // on every frame.
+  const start=useMemo(()=>{
+    if(!props.onSlot){const at=hallEntry(props.layout.rooms);return {at:[at[0],0,at[2]] as Vec3,yaw:0};}
+    const room=destinations(props.layout.rooms).find(d=>d.id!=='hall'&&d.ready!==false);
+    return room?{at:room.at,yaw:room.yaw}:{at:[studioSpawn[0],0,studioSpawn[2]] as Vec3,yaw:0};
+  },[props.onSlot,props.layout.rooms]);
 
   // The rig is a floor-level tracking origin. Desktop eye height and look pitch
   // are local camera transforms; future tracked head poses can replace them.
@@ -42,11 +50,16 @@ function Navigator(props:Controls & {plan:Building}){
     scene.add(rig);rig.add(camera);
     return ()=>{rig.remove(camera);scene.remove(rig);};
   },[camera,rig,scene]);
+  // Seat the camera on arrival and on an explicit reset, never because the
+  // start point was recomputed: in the studio the room list changes as rooms
+  // are added, and that must not teleport whoever is working in one.
+  const startRef=useRef(start); startRef.current=start;
   useLayoutEffect(()=>{
-    rig.position.set(start[0],0,start[2]);rig.rotation.y=0;
+    const from=startRef.current;
+    rig.position.set(from.at[0],from.at[1],from.at[2]);rig.rotation.y=from.yaw;
     camera.position.set(0,eyeHeight,0);camera.rotation.set(.018,0,0,'YXZ');
     saved.current=null;elapsed.current=1;
-  },[camera,rig,start,props.reset]);
+  },[camera,rig,props.reset]);
   useEffect(()=>{
     const stop=props.station;
     if(stop){

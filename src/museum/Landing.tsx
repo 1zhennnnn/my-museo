@@ -47,7 +47,7 @@ export default function Landing({collection,count,onEnter}:{
         <button className="landing-enter" onClick={enter}>
           <Icon name="walk" size={19}/>進入博物館
         </button>
-        <span className="landing-hint">拖曳方塊可轉動　·　按 Enter 進入</span>
+        <span className="landing-hint">拖曳方塊轉層　·　拖曳背景轉整顆　·　按 Enter 進入</span>
       </div>
       <button className="landing-skip" onClick={onEnter}>略過開場動畫</button>
     </main>

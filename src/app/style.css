@@ -241,6 +241,13 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
   box-shadow:0 10px 34px #0000005c;transition:transform .25s ease,background .25s ease}
 .landing-enter:hover{transform:translateY(-2px);background:#fff}
 .landing-hint{font-size:13px;color:#9d9484}
+.preview-rooms{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.preview-rooms button{padding:4px 12px;border:1px solid var(--line);border-radius:30px;font-size:13px;background:var(--paper);color:var(--ink)}
+.preview-rooms button[aria-pressed=true]{background:var(--ink);color:white;border-color:transparent}
+.preview-rooms button:disabled{opacity:.5;border-style:dashed}
+.preview-rooms small{color:inherit;opacity:.72}
+.display-note.own{border-left:2px solid var(--accent);padding-left:11px}
+
 .landing-skip{margin-top:26px;font-size:12.5px;color:#8e8779;text-decoration:underline;
   text-underline-offset:4px;opacity:0;animation:landing-rise 1s 1.3s ease both}
 .landing-skip:hover{color:#d9cdb6}

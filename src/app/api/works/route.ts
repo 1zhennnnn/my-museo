@@ -21,9 +21,15 @@ export async function POST(request:Request){
     if(!['jpeg','png','webp'].includes(format??''))return bad('請使用 JPEG、PNG 或 WebP。');
     display=await input.rotate().resize({width:2048,height:2048,fit:'inside',withoutEnlargement:true}).webp({quality:88}).toBuffer({resolveWithObject:true});
   }catch{return bad('無法解碼照片，請檢查格式與尺寸。');}
+  // The visitor's own note. Nothing but they may ever write this field, which
+  // is why it is stored on the work rather than on where the work happens to
+  // hang: moving a piece must not lose what they remember of seeing it.
+  const note=text('note');
+  if(note.length>2000)return bad('個人筆記最多 2000 字。');
   const id=randomUUID(),image='/api/works/'+id;
   const work:Work={id,title,kind:kind as Work['kind'],english:'',artist:text('artist'),date:text('date'),medium:text('medium'),description:text('description'),
-    museum:text('museum'),exhibition:text('exhibition'),image,original:image+'?original=1',aspect:display.info.width/display.info.height};
+    museum:text('museum'),exhibition:text('exhibition'),note:note||undefined,
+    image,original:image+'?original=1',aspect:display.info.width/display.info.height};
   storeWork(work,original,display.data,'image/'+format);
   return Response.json(work,{status:201});
 }

@@ -114,6 +114,7 @@ export default function Focus({work,note,onClose}:{work:Work;note?:string;onClos
       <p>{work.medium}</p>{work.museum&&<p>{work.museum}</p>}{work.kind==='sculpture'&&work.image&&<p>雕塑照片展示</p>}
       <p>{work.description}</p>
       {note && <section><strong>本展說明</strong><p className="display-note">{note}</p></section>}
+      {work.note && <section><strong>個人筆記</strong><p className="display-note own">{work.note}</p></section>}
       {work.source && <a href={work.source} target="_blank" rel="noreferrer">查看芝加哥藝術博物館館藏資料 ↗</a>}
     </article>
 

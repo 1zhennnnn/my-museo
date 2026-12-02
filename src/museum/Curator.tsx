@@ -6,7 +6,8 @@ import Icon from './Icon';
 import { isFlat, type WorkId } from './collection';
 import { compatible, makeStop, paintingWidth, place, getSlots, withPlacements,
   type Frame, type Layout, type Placement, type SlotId, type Snapshot } from './exhibition';
-import type { Movement } from './Viewer';
+import { destinations, type Destination } from './building';
+import type { Jump, Movement } from './Viewer';
 import { SceneBoundary } from './SceneBoundary';
 
 const Viewer = dynamic(()=>import('./Viewer'),{ssr:false});
@@ -27,6 +28,17 @@ export default function Curator({initial}:{initial:Snapshot}) {
   const [sceneError,setSceneError] = useState(false);
   const [ready,setReady] = useState(false);
   const pad = useRef(new Set<Movement>());
+  // The galleries are detached spaces hundreds of metres apart, so the preview
+  // needs a way between them: without it the studio could only ever edit the
+  // one room it happened to open in.
+  const [jump,setJump] = useState<Jump|null>(null);
+  const [visiting,setVisiting] = useState<string|null>(null);
+  const rooms = useMemo(()=>destinations(draft.rooms).filter(d=>d.id!=='hall'),[draft.rooms]);
+  const here = visiting ?? rooms.find(d=>d.ready!==false)?.id ?? null;
+  function visit(room:Destination){
+    setJump(j=>({at:room.at,yaw:room.yaw,n:(j?.n??0)+1}));
+    setVisiting(room.id);setFocus(false);
+  }
   const dirty = JSON.stringify(saved.layout) !== JSON.stringify(draft);
   const item = draft.placements.find(p=>p.work===selected);
   const work = collection[selected];
@@ -110,12 +122,17 @@ export default function Curator({initial}:{initial:Snapshot}) {
             <button aria-label={'延後'+collection[stop.work].title} disabled={i===draft.tour.length-1} onClick={()=>moveStop(i,1)}>↓</button></div></li>)}</ol>
         </div>
       </aside>
-      <section className="studio-preview"><div className="preview-heading"><h2>展廳預覽</h2>
+      <section className="studio-preview"><div className="preview-heading"><h2>展間預覽</h2>
         <button className="text-link" disabled={!item} onClick={()=>setFocus(!focus)}>{focus?'返回全景':'近看所選展品'}</button></div>
+        <div className="preview-rooms">{rooms.map(room=>
+          <button key={room.id} aria-pressed={here===room.id} disabled={room.ready===false}
+            title={room.ready===false?'這個分類還沒有建成展間':room.blurb} onClick={()=>visit(room)}>
+            {room.name}{room.ready===false&&<small> · 尚未建置</small>}</button>)}
+        </div>
         <div className="preview-canvas"><SceneBoundary onError={()=>setSceneError(true)}><Viewer collection={collection} layout={draft} onSlot={assign} station={cameraStop.current} paused={false} reset={0}
-          pad={pad} onPose={ignore} onWork={ignore} onReady={()=>setReady(true)}/></SceneBoundary>
+          pad={pad} jump={jump} onPose={ignore} onWork={ignore} onReady={()=>setReady(true)}/></SceneBoundary>
           {(!ready||sceneError)&&<div className="scene-loading">{sceneError?'3D 預覽無法載入，仍可使用展位選單。':'正在開啟 3D 展廳…'}</div>}
-        </div><p className="preview-tip">點選「＋」或指定展位可放置作品。上下鍵行走，左右鍵轉向。</p>
+        </div><p className="preview-tip">先選展間，再點牆上的「＋」或用右側選單指定展位。上下鍵行走，左右鍵轉向，拖曳環視。</p>
       </section>
       <aside className="inspector"><h2>展品設定</h2><h3>{work.title}</h3>{work.original&&<a className="text-link" href={work.original} target="_blank" rel="noreferrer">查看收藏原圖</a>}
         <label>展位<select value={item?.slot??''} onChange={e=>assign(e.target.value as SlotId)}>

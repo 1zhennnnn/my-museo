@@ -85,7 +85,6 @@ export default function Museum({layout,collection,startInside=false}:{
   const currentRoom=suites(layout.rooms).find(g=>contains(g,pose.x,pose.z));
   const hall=hallOf(layout.rooms);
   const inHall=Math.hypot(pose.x-hall.cx,pose.z-hall.cz)<space.gap;
-  const level=currentRoom?.floor??1;
   const location=currentRoom?.name??(inHall?'幻境大廳':currentZone(pose.x,pose.z));
   const [jump,setJump]=useState<Jump|null>(null);
   // Travelling is a fade, not a cut: the visitor is told where they are going
@@ -223,7 +222,7 @@ export default function Museum({layout,collection,startInside=false}:{
         <div className="scene" onPointerDown={()=>setEntered(true)}>
           <SceneBoundary onError={()=>setError(true)}><Viewer collection={collection} paused={!!panel||atEntrance||!!transit} layout={layout} station={station===null?null:tour[station]} reset={reset} pad={pad} onWork={inspect} onPose={reportPose} onReady={onReady} jump={jump} onPortal={enterPortal}/></SceneBoundary>
         </div>
-        <div className="scene-tag"><i/>{station===null?'自由漫遊':'依序導覽'} · {level}F · {location}</div>
+        <div className="scene-tag"><i/>{station===null?'自由漫遊':'依序導覽'} · {location}</div>
         
         {!entered&&ready&&!atEntrance&&<button className="enter-gallery" onClick={()=>setEntered(true)}><Icon name="walk" size={19}/>走進展廳</button>}
         {(!ready||error)&&<div className="scene-loading">{error?'此裝置無法載入 3D 展廳，可開啟展品目錄。':'正在開啟 3D 展廳…'}</div>}
