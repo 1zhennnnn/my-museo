@@ -47,9 +47,9 @@ export default function Wings(){
     {upperWalls.map((b,i)=><Stone key={'upper'+i} {...b} color="#e9e5dd"/>)}
     {starWalls.map((b,i)=><Stone key={'star'+i} {...b} color="#e9e5dd"/>)}
     <Timber x={courtMidX} z={0} w={courtWidth} d={11}/>
-    <Stone center={[courtMidX,7.88,0]} size={[courtWidth,.16,11]} color="#e9e5dd"/>
+    <Stone center={[courtMidX,moonCourt.height+.08,0]} size={[courtWidth,.16,11]} color="#e9e5dd"/>
     <Timber x={starMidX} z={starMidZ} w={starWidth} d={starDepth}/>
-    <Stone center={[starMidX,6.48,starMidZ]} size={[starWidth,.16,starDepth]} color="#e9e5dd"/>
+    <Stone center={[starMidX,starGallery.height+.08,starMidZ]} size={[starWidth,.16,starDepth]} color="#e9e5dd"/>
     <Vault position={[room.minX,0,0]} yaw={Math.PI/2} span={3.4} top={room.height} spring={2.42} rise={1.55} color="#d6c6bd"/>
     <Vault position={[(portal.from+portal.to)/2,0,room.minZ]} span={portal.to-portal.from} top={moonCourt.height} spring={2.8} rise={1.75} color="#e9e5dd"/>
     <Vault position={[3.05,0,room.minZ]} span={3.2} top={room.height} spring={2.5} rise={1.5} color="#e6dbcd"/>

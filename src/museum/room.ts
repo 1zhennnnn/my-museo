@@ -3,13 +3,13 @@
 import type { Vec3 } from './collection';
 export interface BoxSpec { center: Vec3; size: Vec3 }
 export interface Bounds { minX: number; maxX: number; minZ: number; maxZ: number }
-export const room = { minX: -5.6, maxX: 5.6, minZ: -5.5, maxZ: 5.5, height: 4.7, thickness: .22 };
+export const room = { minX: -5.6, maxX: 5.6, minZ: -5.5, maxZ: 5.5, height: 6.2, thickness: .22 };
 // Floor-level metres throughout the museum; desktop eye height is local to the rig.
 export const eyeHeight = 1.68;
 export const spawn: Vec3 = [-12, eyeHeight, 4.95];
 export const studioSpawn: Vec3 = [0, eyeHeight, 6.45];
-export const moonCourt = { minX:-19, maxX:room.minX, minZ:room.minZ, maxZ:room.maxZ, height:7.8 };
-export const starGallery = { minX:-19, maxX:room.maxX, minZ:-14.5, maxZ:room.minZ, height:6.4 };
+export const moonCourt = { minX:-19, maxX:room.minX, minZ:room.minZ, maxZ:room.maxZ, height:10.4 };
+export const starGallery = { minX:-19, maxX:room.maxX, minZ:-14.5, maxZ:room.minZ, height:8.4 };
 export const zones = [
   {name:'西展廳',bounds:moonCourt}, {name:'連拱畫廊',bounds:starGallery},
   {name:'畫作展廳',bounds:room}, {name:'畫廳前室',bounds:{minX:-3.2,maxX:3.2,minZ:5.5,maxZ:7.8}},

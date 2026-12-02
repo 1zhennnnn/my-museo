@@ -221,22 +221,22 @@ export function Architecture({layout,editing,plan}:{layout:Layout;editing:boolea
     {[...solidWalls,lintel].map((b,i)=><Block key={i} p={b.center} s={b.size} map={plaster}/>)}
     {[-3.65,2.95].map(z=><ArchWindow key={z} z={z}/>)}
     {[-4.48,-1.48,1.52,4.52].map(z=><group key={z}>
-      <Block p={[0,4.55,z]} s={[11.18,.30,.19]} color="#d7d4cc"/>
-      <Block p={[0,4.37,z]} s={[11.18,.06,.27]} color="#e8e5df"/>
+      <Block p={[0,room.height-.15,z]} s={[11.18,.30,.19]} color="#d7d4cc"/>
+      <Block p={[0,room.height-.33,z]} s={[11.18,.06,.27]} color="#e8e5df"/>
     </group>)}
     {[-1,1].map(sign=><group key={sign}>
       {sign>0 ? <Block p={[sign*5.44,.13,0]} s={[.14,.26,11]} color="#bcae95"/> :
         [-3.6,3.6].map(z=><Block key={z} p={[-5.44,.13,z]} s={[.14,.26,3.8]} color="#bcae95"/>)}
-      <Block p={[sign*5.43,4.25,0]} s={[.18,.13,11]} color="#c6b79e"/>
-      <Block p={[sign*5.4,4.18,0]} s={[.22,.045,11]} color="#e9dcc6"/>
+      <Block p={[sign*5.43,room.height-.45,0]} s={[.18,.13,11]} color="#c6b79e"/>
+      <Block p={[sign*5.4,room.height-.52,0]} s={[.22,.045,11]} color="#e9dcc6"/>
     </group>)}
     <Block p={[-2.075,.13,-5.32]} s={[7.05,.26,.14]} color="#baad97"/>
     <Block p={[5.125,.13,-5.32]} s={[.95,.26,.14]} color="#baad97"/>
-    <Block p={[0,4.25,-5.32]} s={[11.15,.12,.17]} color="#bdae93"/>
-    <mesh position={[0,4.685,1.05]} rotation={[Math.PI/2,0,0]}>
+    <Block p={[0,room.height-.45,-5.32]} s={[11.15,.12,.17]} color="#bdae93"/>
+    <mesh position={[0,room.height-.015,1.05]} rotation={[Math.PI/2,0,0]}>
       <planeGeometry args={[3.4,5.7]}/><meshBasicMaterial color="#fff9ed" toneMapped={false}/>
     </mesh>
-    {[-1.7,0,1.7].map(x=><Block key={x} p={[x,4.65,1.05]} s={[.045,.05,5.72]} color="#a5a39c"/>)}
+    {[-1.7,0,1.7].map(x=><Block key={x} p={[x,room.height-.05,1.05]} s={[.045,.05,5.72]} color="#a5a39c"/>)}
     {layout.placements.map(p=><PictureLight key={'light-'+p.slot} slot={slots[p.slot]}/>)}
     {layout.placements.filter(p=>slots[p.slot].kind==='wall').map(p=><Painting key={p.work} item={p}/>)}
     {editing && slotIds.filter(id=>slots[id].kind==='wall' && !layout.placements.some(p=>p.slot===id)).map(id=>

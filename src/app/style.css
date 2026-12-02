@@ -133,3 +133,73 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
 .jump-list button{padding:7px 13px;border:1px solid var(--line);border-radius:30px;font-size:13.5px;background:#fffdf8}
 .jump-list button:hover{border-color:var(--accent);color:var(--accent)}
 .jump-list button[aria-current]{background:var(--accent);border-color:var(--accent);color:#fffcf7}
+
+/* ── Landing page ──────────────────────────────────────────────────────────
+   The front door. No WebGL here; the museum mounts only once the visitor
+   chooses to enter, so this paints immediately. */
+.landing{position:fixed;inset:0;overflow:hidden;background:#17150f;color:#f6f1e6;
+  display:flex;flex-direction:column;opacity:1;transition:opacity .6s ease}
+.landing.leaving{opacity:0}
+
+.landing-wall{position:absolute;inset:-12% -4%;display:grid;grid-template-columns:repeat(3,1fr);
+  gap:2.2vw;transform:rotate(-7deg) scale(1.22);pointer-events:none}
+.landing-column{display:flex;flex-direction:column;gap:2.2vw;will-change:transform;
+  animation:landing-drift linear infinite}
+.landing-column:nth-child(even){animation-direction:reverse}
+.landing-column img{width:100%;display:block;border-radius:3px;object-fit:cover;
+  box-shadow:0 18px 50px #0000005e}
+@keyframes landing-drift{from{transform:translateY(0)}to{transform:translateY(-33.333%)}}
+
+.landing-veil{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(118% 88% at 22% 44%,#17150fe8 36%,#17150fb0 64%,#17150f72 100%)}
+
+.landing-top,.landing-foot{position:relative;z-index:2;display:flex;align-items:center;
+  justify-content:space-between;gap:16px;width:min(1460px,90%);margin:auto}
+.landing-top{padding:26px 0 0;height:auto;background:none;border:0}
+.landing-top .brand{color:#fdfaf2;font:600 25px/1 var(--serif);letter-spacing:-1.1px;gap:10px}
+.landing-top .brand-mark{background:#ffffff1f;border:1px solid #ffffff38;color:#fdfaf2}
+.landing-top .text-link{color:#efe5d2;font-size:13.5px;text-decoration:none;border-bottom:1px solid #ffffff44;padding-bottom:2px}
+.landing-top .text-link:hover{color:#fff;border-color:#fff}
+
+.landing-body{position:relative;z-index:2;width:min(1460px,90%);margin:auto;flex:1;
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+
+.landing-eyebrow{display:flex;align-items:center;gap:10px;margin:0 0 18px;
+  font:600 11px/1.5 Georgia,var(--han),serif;letter-spacing:2.6px;color:#e0c49f;
+  opacity:0;animation:landing-rise .8s .05s ease both}
+.landing-eyebrow i{width:36px;height:1px;background:currentColor}
+
+.landing-title{margin:0;font:500 clamp(58px,10.5vw,168px)/1.02 var(--serif);
+  letter-spacing:.02em;display:flex;flex-wrap:wrap}
+.landing-title span{display:inline-block;opacity:0;transform:translateY(.42em);
+  animation:landing-letter .95s cubic-bezier(.19,1,.22,1) both}
+@keyframes landing-letter{to{opacity:1;transform:none}}
+
+.landing-sub{margin:6px 0 0;font:italic 400 clamp(22px,3.3vw,46px)/1.2 var(--serif);
+  color:#d9cdb6;opacity:0;animation:landing-rise 1s .78s ease both}
+.landing-meta{margin:22px 0 0;font-size:14.5px;color:#b9b0a0;
+  opacity:0;animation:landing-rise 1s .92s ease both}
+
+.landing-actions{display:flex;align-items:center;gap:18px;margin-top:38px;
+  opacity:0;animation:landing-rise 1s 1.06s ease both}
+.landing-enter{display:flex;align-items:center;gap:10px;padding:15px 30px;border-radius:40px;
+  background:#fdfaf2;color:#211e18;font-size:15.5px;font-weight:650;
+  box-shadow:0 10px 34px #0000005c;transition:transform .25s ease,background .25s ease}
+.landing-enter:hover{transform:translateY(-2px);background:#fff}
+.landing-hint{font-size:13px;color:#9d9484}
+
+.landing-foot{padding:0 0 26px;font-size:12.5px;color:#8e8779;
+  opacity:0;animation:landing-rise 1s 1.2s ease both}
+
+@keyframes landing-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+@media(max-width:700px){
+  .landing-wall{grid-template-columns:repeat(2,1fr)}
+  .landing-foot{flex-direction:column;align-items:flex-start;gap:5px}
+  .landing-actions{flex-direction:column;align-items:flex-start;gap:11px}
+}
+@media(prefers-reduced-motion:reduce){
+  .landing-column{animation:none}
+  .landing *{animation-duration:.01ms!important;animation-delay:0ms!important}
+  .landing{transition:none}
+}

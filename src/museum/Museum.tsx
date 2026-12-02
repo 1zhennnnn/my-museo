@@ -33,11 +33,13 @@ function Floorplan({pose,layout,floor,collection}:{pose:Pose;layout:Layout;floor
     {floorAt(pose.y)===floor&&<g transform={'translate('+pose.x+' '+pose.z+') rotate('+(-pose.yaw*180/Math.PI)+')'}><path d="M0 -1.25 .58 -.02H-.58Z" fill="#ad4830"/><circle r=".35" fill="#ad4830" stroke="white" strokeWidth=".12"/></g>}
   </svg>;
 }
-export default function Museum({layout,collection}:{layout:Layout;collection:Catalog}){
+export default function Museum({layout,collection,startInside=false}:{
+  layout:Layout; collection:Catalog; startInside?:boolean;
+}){
   const slots=useMemo(()=>getSlots(layout.rooms),[layout.rooms]);
   const tour=layout.tour;
   const exhibited=Object.values(collection).filter(w=>layout.placements.some(p=>p.work===w.id));
-  const [entered,setEntered]=useState(false);
+  const [entered,setEntered]=useState(startInside);
   const [panel,setPanel]=useState<Panel>(null),[station,setStation]=useState<number|null>(null);
   const [ready,setReady]=useState(false),[error,setError]=useState(false),[atEntrance,setAtEntrance]=useState(false);
   const [fullscreen,setFullscreen]=useState(false),[screenNote,setScreenNote]=useState(''),[reset,setReset]=useState(0);
