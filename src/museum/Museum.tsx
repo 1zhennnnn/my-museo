@@ -64,6 +64,7 @@ export default function Museum({layout,collection,startInside=false}:{
   const [jump,setJump]=useState<Jump|null>(null);
   const stops=destinations(layout.rooms);
   const travel=useCallback((d:Destination)=>{
+    if(d.ready===false)return;
     setJump(j=>({at:d.at,yaw:d.yaw,n:(j?.n??0)+1}));
     setEntered(true);setAtEntrance(false);setStation(null);setPanel(null);setFromCatalog(false);
   },[]);
@@ -199,7 +200,10 @@ export default function Museum({layout,collection,startInside=false}:{
               {panel==='help'&&<><div className="eyebrow">VISITOR GUIDE</div><h2>參觀說明</h2><dl><dt>移動與轉向</dt><dd>↑ 前進、↓ 後退、← 左轉、→ 右轉。轉向後按 ↑，即可朝新的方向行走。觸控裝置使用畫面方向鈕。</dd><dt>查看作品</dt><dd>點選畫作或雕塑可查看作品資料。關閉面板後，可從原地繼續參觀。</dd><dt>導覽與退出</dt><dd>「開始導覽」可依序切換觀賞位置。按 Esc 關閉面板或退出導覽，自由漫遊時按 Esc 可離開展廳。</dd></dl></>}
               {panel==='map'&&<><div className="eyebrow">FLOOR PLAN</div><h2>全館平面圖</h2><div className="map-levels">{([1,2] as Floor[]).map(n=><button key={n} aria-pressed={mapFloor===n} onClick={()=>setMapFloor(n)}>{n}F</button>)}</div><Floorplan pose={pose} layout={layout} floor={mapFloor} collection={collection}/><p className="map-caption"><i/>目前位置與朝向 · {level}F · {location}</p>
                 <div className="jump-list"><h3>前往展廳</h3>{stops.filter(d=>d.floor===mapFloor).map(d=>
-                  <button key={d.id} onClick={()=>travel(d)} aria-current={d.name===location?'true':undefined}>{d.name}</button>)}</div></>}
+                  <button key={d.id} onClick={()=>travel(d)} disabled={d.ready===false}
+                    title={d.ready===false?'尚未建置':d.blurb}
+                    aria-current={d.name===location?'true':undefined}>
+                    {d.name}{d.ready===false&&<small> · 尚未建置</small>}</button>)}</div></>}
               {panel==='exit'&&<><div className="eyebrow">GALLERY EXIT</div><h2>離開展廳？</h2><p>再次進入時，會從展廳入口出發。</p><div className="choices"><button className="outline" onClick={close}>繼續參觀</button><button className="tour-start" onClick={leave}>離開展廳</button></div></>}
             </div>
           </article>

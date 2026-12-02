@@ -32,27 +32,18 @@ export function getSlots(rooms:GalleryRoom[]):Record<string,Slot>{
   wall('foyer-pair','1F 序廳小幅展位',westWall+5.5,0,7.5,Math.PI/2);
   wall('salon','2F 樓梯藝廊',atrium.minX+13,upperY,northWall,0);
   wall('foyer-side','1F 大廳北牆',atrium.minX+5,0,northWall,0);
-  // Each curved screen carries two hanging positions per face.
-  for(const screen of screens(rooms)){
-    const label=screen.floor+'F '+screen.name;
-    for(const [key,fraction,back,side] of [
-      ['fa',.28,false,'屏風正面 左'],['fb',.72,false,'屏風正面 右'],
-      ['ba',.28,true,'屏風背面 左'],['bb',.72,true,'屏風背面 右'],
-    ] as const){
-      const face=screenFace(screen,fraction,back);
-      slots[screen.id+'-'+key]={name:label+' · '+side,kind:'wall',
-        center:[face.x,screen.base+1.95,face.z],yaw:face.yaw,
-        viewpoint:[face.x+Math.sin(face.yaw)*3.4,screen.base+1.68,face.z+Math.cos(face.yaw)*3.4]};
-    }
-  }
+  // A white box hangs along three walls; the fourth carries the way out.
   for(const g of suites(rooms)){
-    const label=g.floor+'F '+g.name;
-    wall(g.id+'-a',label+' · 北牆 A',g.minX+space.width*.28,g.base,g.minZ+.18,0);
-    wall(g.id+'-b',label+' · 北牆 B',g.minX+space.width*.72,g.base,g.minZ+.18,0);
-    wall(g.id+'-c',label+' · 南牆',g.minX+space.width*.5,g.base,g.maxZ-.18,Math.PI);
+    const label=g.name, depth=g.maxZ-g.minZ;
+    (['a','b','c'] as const).forEach((key,i)=>
+      wall(g.id+'-'+key,label+' · 北牆 '+(i+1),g.minX+space.width*(.2+i*.3),g.base,g.minZ+.18,0));
+    (['d','e','f'] as const).forEach((key,i)=>
+      wall(g.id+'-'+key,label+' · 南牆 '+(i+1),g.minX+space.width*(.2+i*.3),g.base,g.maxZ-.18,Math.PI));
+    (['g','h'] as const).forEach((key,i)=>
+      wall(g.id+'-'+key,label+' · 西牆 '+(i+1),g.minX+.18,g.base,g.minZ+depth*(.34+i*.32),Math.PI/2));
     slots[g.id+'-stand']={name:label+' · 展示台',kind:'plinth',
-      center:[g.minX+space.width*.3,g.base+1.85,(g.minZ+g.maxZ)/2],yaw:0,
-      viewpoint:[g.minX+space.width*.3+3.2,g.base+1.68,(g.minZ+g.maxZ)/2]};
+      center:[g.minX+space.width*.5,g.base+1.85,(g.minZ+g.maxZ)/2],yaw:0,
+      viewpoint:[g.minX+space.width*.5+3.4,g.base+1.68,(g.minZ+g.maxZ)/2]};
   }
   return slots;
 }
@@ -85,8 +76,13 @@ export function paintingWidth(p: Placement,work=collection[p.work]) {
   const baseWidth = p.work === 'renoir' ? 2.6 : 5.2;
   return Math.min(available,baseWidth,3.2*(work.aspect??1)) * p.scale;
 }
-const initial = [place('seurat','north'), place('renoir','east'), place('fold','plinth')];
-const newWorks=[place('bath','foyer-pair'),place('paris','foyer-side'),place('lilies','foyer-left'),place('wave','salon'),place('bedroom','prints-a')];
+// The demonstration collection lives in the one built gallery.
+const initial = [
+  place('seurat','paintings-a'), place('lilies','paintings-b'), place('paris','paintings-c'),
+  place('renoir','paintings-d'), place('bath','paintings-e'), place('bedroom','paintings-f'),
+  place('wave','paintings-g'), place('fold','paintings-stand'),
+];
+const newWorks:Placement[]=[];
 const base=getSlots(openingRooms);
 export const initialLayout: Layout = {rooms:openingRooms,placements:[...initial,...newWorks],tour:[makeStop(initial[0],base),makeStop(initial[2],base)]};
 
@@ -116,7 +112,8 @@ export function parseLayout(value: unknown,catalog:Catalog,legacy=false): Layout
     if(!record(r)||typeof r.id!=='string'||!(/^[a-z0-9-]{1,64}$/.test(r.id))||rooms.some(room=>room.id===r.id)||
       typeof r.name!=='string'||!r.name.trim()||r.name.length>60||(r.floor!==1&&r.floor!==2))return null;
     const label=(v:unknown)=>typeof v==='string'&&v.trim()&&v.length<=60?v.trim():undefined;
-    rooms.push({id:r.id,name:r.name.trim(),floor:r.floor,museum:label(r.museum),exhibition:label(r.exhibition)});
+    rooms.push({id:r.id,name:r.name.trim(),floor:r.floor,museum:label(r.museum),
+      exhibition:label(r.exhibition),blurb:label(r.blurb),placeholder:r.placeholder===true});
   }
   const slots=getSlots(rooms);
   if(value.placements.length>Object.keys(slots).length || value.tour.length>value.placements.length)return null;

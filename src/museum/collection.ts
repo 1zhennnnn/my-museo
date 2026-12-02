@@ -5,11 +5,18 @@ export interface Work {
   kind?:'flat'|'sculpture'; original?:string; medium: string; description: string; image?: string; aspect?: number; source?: string;
   /** Where the visitor saw it. A work may have a museum with no exhibition. */
   museum?: string; exhibition?: string;
+  /** The visitor's own note, never written by anything but them. */
+  note?: string;
 }
 
 /** Works with no museum sit here rather than being hidden. */
 export const UNFILED = '尚未分類';
 export interface Category { key: string; museum: string; exhibition: string|null; works: Work[] }
+
+/** The image an entrance shows: the first work in the category that has one. */
+export function coverOf(category: Category) {
+  return category.works.find(w => w.image)?.image;
+}
 
 // The collection is divided by the museums and exhibitions the visitor went to,
 // which is a different thing from the 3D rooms it may later be hung in.

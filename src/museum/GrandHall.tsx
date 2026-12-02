@@ -109,12 +109,16 @@ export function GrandHall({plan}:{plan:Building}){
     {portals(plan.galleries).map(p=><Doorway key={p.id} portal={p}/>)}
     {returnPortals(plan.galleries).map(p=><Doorway key={'back-'+p.id} portal={p} mirrored/>)}
     {plan.galleries.map(g=><group key={g.id}>
-      <Timber x={(g.minX+g.maxX)/2} z={(g.minZ+g.maxZ)/2} y={g.base+.003} w={space.width} d={g.maxZ-g.minZ}/>
-      <Block p={[(g.minX+g.maxX)/2,g.base+space.height,(g.minZ+g.maxZ)/2]} s={[space.width,.16,g.maxZ-g.minZ]} color="#eeeae2"/>
+      <mesh position={[(g.minX+g.maxX)/2,g.base+.003,(g.minZ+g.maxZ)/2]} rotation={[-Math.PI/2,0,0]} receiveShadow>
+        <planeGeometry args={[space.width,g.maxZ-g.minZ]}/>
+        <meshStandardMaterial color="#e8e5de" roughness={.95}/></mesh>
+      <Block p={[(g.minX+g.maxX)/2,g.base+space.height,(g.minZ+g.maxZ)/2]} s={[space.width,.16,g.maxZ-g.minZ]} color="#f6f4ef"/>
       <Block p={[(g.minX+g.maxX)/2,g.base+space.height-1.5,g.minZ+2.6]} s={[space.width*.78,.04,.055]} color="#484945"/>
       {[.28,.72].map(f=><mesh key={f} position={[g.minX+space.width*f,g.base+space.height-1.64,g.minZ+2.6]} rotation={[.66,0,0]}>
         <cylinderGeometry args={[.075,.095,.2,12]}/><meshStandardMaterial color="#41413b"/></mesh>)}
-      <pointLight position={[(g.minX+g.maxX)/2,g.base+space.height-2,(g.minZ+g.maxZ)/2]} intensity={120} distance={34} color="#fff2dc"/>
+      <pointLight position={[(g.minX+g.maxX)/2,g.base+space.height-2,(g.minZ+g.maxZ)/2]} intensity={120} distance={34} color="#fff6ea"/>
+      {/* Even fill so the white box reads flat and the works carry the contrast. */}
+      {[-.26,.26].map(f=><pointLight key={f} position={[g.minX+space.width*(.5+f),g.base+space.height-2.4,(g.minZ+g.maxZ)/2]} intensity={70} distance={26} color="#fffaf2"/>)}
       <WallText p={[g.maxX+.115,g.base+1.59,g.minZ+2.2]} yaw={Math.PI/2} width={.84} height={.38} title={g.name} lines={[g.floor+'F  /  GALLERY']}/>
     </group>)}
   </group>;

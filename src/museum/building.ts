@@ -5,10 +5,24 @@ import {screenFootprints,type ScreenSpec} from './screen';
 export type Floor = 1|2;
 // A gallery presents one museum, or one exhibition within it — the division
 // the visitor collected by. `name` is what the signage shows.
-export interface GalleryRoom {id:string;name:string;floor:Floor;museum?:string;exhibition?:string}
+export interface GalleryRoom {
+  id:string; name:string; floor:Floor; museum?:string; exhibition?:string;
+  /** Shown at the hall but not yet built, and so not enterable. */
+  placeholder?:boolean;
+  /** One line beside the entrance. */
+  blurb?:string;
+}
+// One built gallery holding the real demonstration collection, plus two
+// entrances that are openly marked as not yet built. The names below are
+// examples of how a visitor might divide their own collection — they do not
+// claim that such a collection exists here.
 export const openingRooms:GalleryRoom[]=[
-  {id:'paintings',name:'芝加哥藝術博物館',museum:'芝加哥藝術博物館',floor:1},
-  {id:'prints',name:'尚未分類',floor:2},
+  {id:'paintings',name:'芝加哥藝術博物館',museum:'芝加哥藝術博物館',floor:1,
+   blurb:'示範收藏 · 公共領域畫作'},
+  {id:'impressionists',name:'印象派收藏',exhibition:'印象派收藏',floor:1,
+   placeholder:true,blurb:'示範分類 · 尚未建置'},
+  {id:'sculpture',name:'我的雕塑展',exhibition:'我的雕塑展',floor:1,
+   placeholder:true,blurb:'示範分類 · 尚未建置'},
 ];
 // Gallery proportions, after a real modern museum: a wide atrium with a long
 // run of stairs, and suites big enough to stand back from a large canvas.
@@ -91,18 +105,18 @@ export function screens(rooms:GalleryRoom[]):(ScreenSpec&{id:string;name:string;
 // derived from the room data, so a gallery added in the studio appears here —
 // and in the floor plan — with no further wiring. `at` is a floor-level rig
 // position, matching walkStep's y convention.
-export interface Destination {id:string;name:string;floor:Floor;at:Vec3;yaw:number}
+export interface Destination {id:string;name:string;floor:Floor;at:Vec3;yaw:number;ready?:boolean;blurb?:string}
 export function destinations(rooms:GalleryRoom[]):Destination[]{
   const fixed:Destination[]=[
-    {id:'entrance',name:'入口門廊',floor:1,at:[entrance[0],0,entrance[2]],yaw:0},
-    {id:'atrium',name:'中央大廳',floor:1,at:[atrium.minX+9,0,atrium.maxZ-11],yaw:0},
-    {id:'west',name:'西展廳',floor:1,at:[-12,0,2],yaw:0},
-    {id:'arch',name:'連拱畫廊',floor:1,at:[0,0,-11],yaw:0},
-    {id:'hall',name:'畫作展廳',floor:1,at:[0,0,2.6],yaw:0},
-    {id:'upper',name:'上層展廊',floor:2,at:[atrium.minX+9,upperY,stairs.minZ-5],yaw:0},
+    {id:'entrance',name:'入口門廊',floor:1,at:[entrance[0],0,entrance[2]],yaw:0,ready:true},
+    {id:'atrium',name:'中央大廳',floor:1,at:[atrium.minX+9,0,atrium.maxZ-11],yaw:0,ready:true},
+    {id:'upper',name:'上層展廊',floor:2,at:[atrium.minX+9,upperY,stairs.minZ-5],yaw:0,ready:true},
   ];
-  const rows=suites(rooms).map(g=>({
-    id:g.id,name:g.name,floor:g.floor,at:[g.maxX-6,g.base,(g.minZ+g.maxZ)/2] as Vec3,yaw:Math.PI/2,
+  // Unbuilt galleries stay listed so the visitor can see what is coming, but
+  // they carry ready:false and cannot be travelled to.
+  const rows:Destination[]=suites(rooms).map(g=>({
+    id:g.id,name:g.name,floor:g.floor,blurb:g.blurb,ready:!g.placeholder,
+    at:[g.maxX-6,g.base,(g.minZ+g.maxZ)/2] as Vec3,yaw:Math.PI/2,
   }));
   return [...fixed,...rows];
 }
@@ -117,7 +131,7 @@ function wallZ(z:number,start:number,end:number,base:number,top:number){
   return box((start+end)/2,(base+top)/2,z,end-start,top-base,.2);
 }
 export function museumPlan(rooms:GalleryRoom[]){
-  const galleries=suites(rooms), walls:BoxSpec[]=[
+  const galleries=suites(rooms).filter(g=>!g.placeholder), walls:BoxSpec[]=[
     box(atrium.minX+9,1.65,0,7.5,3.3,.32),
     wallZ(atrium.minZ,atrium.minX,atrium.maxX,0,roofY),
     wallZ(atrium.maxZ,atrium.minX,atrium.maxX,0,roofY),
@@ -127,7 +141,7 @@ export function museumPlan(rooms:GalleryRoom[]){
   ];
   for(const floor of [1,2] as const){
     const base=floor===2?upperY:0,top=floor===2?roofY:upperY;
-    const row=galleries.filter(g=>g.floor===floor);
+    const row=galleries.filter(g=>g.floor===floor&&!g.placeholder);
     void base;void top;
     const doors=portals(rooms).filter(p=>p.floor===floor)
       .map(p=>({from:p.z-p.width/2,to:p.z+p.width/2})).sort((a,b)=>a.from-b.from);

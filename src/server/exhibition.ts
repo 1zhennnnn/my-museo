@@ -38,10 +38,12 @@ export function readExhibition(): Snapshot {
   const row = database().prepare('SELECT revision,layout FROM exhibitions WHERE id=?').get('first-gallery')!;
   const catalog=readCatalog();
   const raw=JSON.parse(String(row.layout));
-  const layout = parseLayout(raw,catalog,true);
-  if(layout && raw.rooms===undefined && row.revision===0){
-    for(const p of initialLayout.placements) if(!layout.placements.some(old=>old.work===p.work||old.slot===p.slot))layout.placements.push(p);
-  }
+  // A row still at revision 0 with no rooms has never been curated — it is the
+  // seed this build shipped with, so it follows the current seed rather than
+  // stranding works on slots that no longer exist.
+  const layout = row.revision===0 && raw.rooms===undefined
+    ? initialLayout
+    : parseLayout(raw,catalog,true);
   if (!layout) throw new Error('無法讀取展廳配置');
   return {revision:Number(row.revision),layout,collection:catalog};
 }
