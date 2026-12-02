@@ -88,7 +88,7 @@ export default function Curator({initial}:{initial:Snapshot}) {
     </div></header>
     <main><section className="studio-heading"><div><div className="eyebrow">My Museo · 光與形之間</div><h1>布展工作室</h1></div>
       <div className="studio-actions"><span>{dirty?'有未儲存的變更':'已儲存'}</span><button className="tour-start" onClick={save} disabled={!dirty||saving||conflict}>{saving?'儲存中…':'儲存配置'}</button><a className="outline" href="/">參觀展廳</a></div></section>
-    <AddToMuseum rooms={draft.rooms} onWork={work=>{
+    <AddToMuseum rooms={draft.rooms} collection={collection} onWork={work=>{
       setCollection(all=>({...all,[work.id]:work}));setSelected(work.id);setFocus(false);setMessage('作品已加入收藏庫，請選擇展位。');
     }} onRoom={room=>{
       change({...draft,rooms:[...draft.rooms,room]});setMessage(room.floor+'F「'+room.name+'」已加入草稿，可以開始布展。');

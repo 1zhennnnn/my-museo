@@ -101,7 +101,8 @@ export function parseLayout(value: unknown,catalog:Catalog,legacy=false): Layout
   for(const r of rawRooms){
     if(!record(r)||typeof r.id!=='string'||!(/^[a-z0-9-]{1,64}$/.test(r.id))||rooms.some(room=>room.id===r.id)||
       typeof r.name!=='string'||!r.name.trim()||r.name.length>60||(r.floor!==1&&r.floor!==2))return null;
-    rooms.push({id:r.id,name:r.name.trim(),floor:r.floor});
+    const label=(v:unknown)=>typeof v==='string'&&v.trim()&&v.length<=60?v.trim():undefined;
+    rooms.push({id:r.id,name:r.name.trim(),floor:r.floor,museum:label(r.museum),exhibition:label(r.exhibition)});
   }
   const slots=getSlots(rooms);
   if(value.placements.length>Object.keys(slots).length || value.tour.length>value.placements.length)return null;

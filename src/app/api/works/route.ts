@@ -23,7 +23,7 @@ export async function POST(request:Request){
   }catch{return bad('無法解碼照片，請檢查格式與尺寸。');}
   const id=randomUUID(),image='/api/works/'+id;
   const work:Work={id,title,kind:kind as Work['kind'],english:'',artist:text('artist'),date:text('date'),medium:text('medium'),description:text('description'),
-    museum:text('museum'),image,original:image+'?original=1',aspect:display.info.width/display.info.height};
+    museum:text('museum'),exhibition:text('exhibition'),image,original:image+'?original=1',aspect:display.info.width/display.info.height};
   storeWork(work,original,display.data,'image/'+format);
   return Response.json(work,{status:201});
 }

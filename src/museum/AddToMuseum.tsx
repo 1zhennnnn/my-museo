@@ -1,9 +1,16 @@
 'use client';
 import {useRef,useState} from 'react';
-import type {Work} from './collection';
+import {categories,UNFILED,type Catalog,type Work} from './collection';
 import type {GalleryRoom,Floor} from './building';
 
-export function AddToMuseum({rooms,onWork,onRoom}:{rooms:GalleryRoom[];onWork:(work:Work)=>void;onRoom:(room:GalleryRoom)=>void}){
+export function AddToMuseum({rooms,collection,onWork,onRoom}:{
+  rooms:GalleryRoom[];collection:Catalog;onWork:(work:Work)=>void;onRoom:(room:GalleryRoom)=>void;
+}){
+  // Offer the museums and exhibitions already in the collection so the same
+  // visit is not spelled three different ways.
+  const groups=categories(collection);
+  const museums=[...new Set(groups.map(g=>g.museum).filter(m=>m!==UNFILED))];
+  const exhibitions=[...new Set(groups.map(g=>g.exhibition).filter((e):e is string=>!!e))];
   const [session,setSession]=useState(0);
   const dialog=useRef<HTMLDialogElement>(null);
   const [mode,setMode]=useState<'work'|'room'>('work');
@@ -13,9 +20,13 @@ export function AddToMuseum({rooms,onWork,onRoom}:{rooms:GalleryRoom[];onWork:(w
     event.preventDefault();if(busy)return;
     const form=new FormData(event.currentTarget);
     if(mode==='room'){
-      const name=String(form.get('name')).trim(),floor=Number(form.get('floor')) as Floor;
-      if(!name || rooms.some(r=>r.floor===floor&&r.name===name)){setError('請填寫此樓層尚未使用的展廳名稱。');return;}
-      onRoom({id:crypto.randomUUID(),name,floor});
+      const museum=String(form.get('roomMuseum')??'').trim();
+      const exhibition=String(form.get('roomExhibition')??'').trim();
+      const floor=Number(form.get('floor')) as Floor;
+      const name=exhibition||museum;
+      if(!name){setError('請填寫博物館或展覽名稱。');return;}
+      if(rooms.some(r=>r.floor===floor&&r.name===name)){setError('此樓層已有同名展廳。');return;}
+      onRoom({id:crypto.randomUUID(),name,floor,museum:museum||undefined,exhibition:exhibition||undefined});
       dialog.current?.close();return;
     }
     setBusy(true);setError('');
@@ -39,13 +50,18 @@ export function AddToMuseum({rooms,onWork,onRoom}:{rooms:GalleryRoom[];onWork:(w
           <small>JPEG、PNG 或 WebP，單張最多 24 MB。原圖會保存在收藏庫。</small>
           <label>作品名稱<input name="title" maxLength={160} required/></label>
           <div className="form-pair"><label>作者<input name="artist"/></label><label>年代<input name="date"/></label></div>
-          <div className="form-pair"><label>媒材<input name="medium"/></label><label>參觀博物館<input name="museum"/></label></div>
+          <div className="form-pair"><label>媒材<input name="medium"/></label><label>參觀博物館<input name="museum" list="museum-list"/></label></div>
+          <label>展覽名稱<input name="exhibition" list="exhibition-list" placeholder="沒有特展可留空"/></label>
           <label>作品介紹<textarea name="description" rows={2}/></label>
         </>:<>
-          <label>展廳名稱<input name="name" maxLength={60} required/></label>
+          <label>博物館<input name="roomMuseum" list="museum-list" maxLength={60} placeholder="例：芝加哥藝術博物館"/></label>
+          <label>展覽名稱<input name="roomExhibition" list="exhibition-list" maxLength={60} placeholder="整館收藏可留空"/></label>
           <label>樓層<select name="floor"><option value="1">1F 地面層</option><option value="2">2F 上層展廊</option></select></label>
-          <p>新展廳接在所選樓層的展廳末端，設有三個牆面展位及一座雕塑台。儲存配置後即可進場。</p>
+          <p>展廳依你參觀的博物館或展覽命名。填了展覽就以展覽為名，否則以博物館為名。
+             新展廳接在所選樓層末端，設有三個牆面展位及一座雕塑台，儲存配置後即可進場。</p>
         </>}
+        <datalist id="museum-list">{museums.map(m=><option key={m} value={m}/>)}</datalist>
+        <datalist id="exhibition-list">{exhibitions.map(e=><option key={e} value={e}/>)}</datalist>
         {error&&<p role="alert">{error}</p>}
         <div className="choices"><button className="outline" type="reset" disabled={busy}>取消</button><button className="tour-start" disabled={busy}>{busy?'正在保存…':mode==='work'?'加入收藏庫':'建立展廳'}</button></div>
       </form>}

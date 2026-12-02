@@ -3,7 +3,7 @@ import dynamic from 'next/dynamic';
 import { useCallback,useEffect,useMemo,useRef,useState } from 'react';
 import Icon from './Icon';
 import { SceneBoundary } from './SceneBoundary';
-import { type Catalog,type WorkId } from './collection';
+import { categories, type Catalog,type WorkId } from './collection';
 import { solidWalls,plinth,piers,zones,courtWalls,starWalls,currentZone } from './room';
 import { getSlots, paintingWidth, type Layout } from './exhibition';
 import {atrium,stairs,entrance,suites,museumPlan,contains,floorAt,destinations,type Destination,type Floor} from './building';
@@ -48,6 +48,15 @@ export default function Museum({layout,collection,startInside=false}:{
   const work=panel&&panel in collection?collection[panel as WorkId]:null;
   const sheet=panel&&!work?panel:null;
   const [pose,setPose]=useState<Pose>({x:entrance[0],y:0,z:entrance[2],yaw:0});
+  // The catalogue is divided the way the visitor collected the works — by the
+  // museum and exhibition they saw them at — not by which 3D room they hang in.
+  const shown=useMemo(()=>{
+    const onShow=new Set(layout.placements.map(p=>p.work));
+    return categories(collection).flatMap(group=>{
+      const works=group.works.filter(w=>onShow.has(w.id));
+      return works.length?[{...group,works}]:[];
+    });
+  },[collection,layout]);
   const level=floorAt(pose.y);
   const currentRoom=suites(layout.rooms).find(g=>g.floor===level&&contains(g,pose.x,pose.z));
   const location=currentRoom?.name??(contains(stairs,pose.x,pose.z)?'中央階梯':contains(atrium,pose.x,pose.z)?(level===2?'上層展廊':'中央大廳'):currentZone(pose.x,pose.z));
@@ -158,7 +167,17 @@ export default function Museum({layout,collection,startInside=false}:{
         <dialog ref={dialog} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===e.currentTarget)close();}}>
           <article className="sheet" key={panel}><button className="dismiss" aria-label="關閉面板" autoFocus onClick={close}><Icon name="close"/></button>
             <div className="sheet-body">
-              {panel==='catalog'&&<><div className="eyebrow">COLLECTION</div><h2>展品目錄</h2><p>光與形之間 · {exhibited.length} 件展品</p><div className="works">{exhibited.map(w=><button key={w.id} onClick={()=>{setFromCatalog(true);setPanel(w.id);}}>{w.image?<img src={w.image} alt=""/>:<span className="object-icon"><Icon name="cube" size={28}/></span>}<span><strong>{w.title}</strong><small>{w.artist} · {w.date}</small></span><Icon name="next" size={16}/></button>)}</div></>}
+              {panel==='catalog'&&<><div className="eyebrow">COLLECTION</div><h2>展品目錄</h2>
+                <p>依參觀的博物館與展覽分類 · {exhibited.length} 件展品</p>
+                {shown.map(group=><section className="catalog-group" key={group.key}>
+                  <h3>{group.museum}</h3>
+                  {group.exhibition&&<p className="catalog-show">{group.exhibition}</p>}
+                  <div className="works">{group.works.map(w=>
+                    <button key={w.id} onClick={()=>{setFromCatalog(true);setPanel(w.id);}}>
+                      {w.image?<img src={w.image} alt=""/>:<span className="object-icon"><Icon name="cube" size={28}/></span>}
+                      <span><strong>{w.title}</strong><small>{w.artist} · {w.date}</small></span>
+                      <Icon name="next" size={16}/></button>)}</div>
+                </section>)}</>}
               {panel==='help'&&<><div className="eyebrow">VISITOR GUIDE</div><h2>參觀說明</h2><dl><dt>移動與轉向</dt><dd>↑ 前進、↓ 後退、← 左轉、→ 右轉。轉向後按 ↑，即可朝新的方向行走。觸控裝置使用畫面方向鈕。</dd><dt>查看作品</dt><dd>點選畫作或雕塑可查看作品資料。關閉面板後，可從原地繼續參觀。</dd><dt>導覽與退出</dt><dd>「開始導覽」可依序切換觀賞位置。按 Esc 關閉面板或退出導覽，自由漫遊時按 Esc 可離開展廳。</dd></dl></>}
               {panel==='map'&&<><div className="eyebrow">FLOOR PLAN</div><h2>全館平面圖</h2><div className="map-levels">{([1,2] as Floor[]).map(n=><button key={n} aria-pressed={mapFloor===n} onClick={()=>setMapFloor(n)}>{n}F</button>)}</div><Floorplan pose={pose} layout={layout} floor={mapFloor} collection={collection}/><p className="map-caption"><i/>目前位置與朝向 · {level}F · {location}</p>
                 <div className="jump-list"><h3>前往展廳</h3>{stops.filter(d=>d.floor===mapFloor).map(d=>

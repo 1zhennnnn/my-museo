@@ -2,9 +2,12 @@ import {courtWalls,solidWalls,starWalls,piers,plinth,footprint,eyeHeight,type Bo
 import type { Vec3 } from './collection';
 
 export type Floor = 1|2;
-export interface GalleryRoom {id:string;name:string;floor:Floor}
+// A gallery presents one museum, or one exhibition within it — the division
+// the visitor collected by. `name` is what the signage shows.
+export interface GalleryRoom {id:string;name:string;floor:Floor;museum?:string;exhibition?:string}
 export const openingRooms:GalleryRoom[]=[
-  {id:'prints',name:'版畫研究室',floor:2},{id:'paintings',name:'繪畫研究室',floor:1},
+  {id:'paintings',name:'芝加哥藝術博物館',museum:'芝加哥藝術博物館',floor:1},
+  {id:'prints',name:'尚未分類',floor:2},
 ];
 // Gallery proportions, after a real modern museum: a wide atrium with a long
 // run of stairs, and suites big enough to stand back from a large canvas.
