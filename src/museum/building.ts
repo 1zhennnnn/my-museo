@@ -47,7 +47,7 @@ export function hallOf(rooms:GalleryRoom[]){
 export type Hall=ReturnType<typeof hallOf>;
 /** Where a visit begins: on the platform, looking across it at the entrances. */
 export function hallEntry(rooms:GalleryRoom[]):Vec3{
-  const h=hallOf(rooms);return [h.cx,eyeHeight,h.cz+h.radius*.40];
+  const h=hallOf(rooms);return [h.cx,eyeHeight,h.cz+h.radius*.62];
 }
 /**
  * Which way the visitor faces on arrival: at the first entrance that actually
@@ -91,7 +91,11 @@ function fan(rooms:GalleryRoom[]){
 // opening between two piers, with a spandrel and a clerestory window above.
 // `screenHeight` is the wall up to the cornice, `portalHeight` the springing
 // line of the arch, and the arch itself is a half-round on the opening.
-export const portalWidth=4.2, portalHeight=4.4, screenHeight=11.4;
+// The arcade is sized so that a visitor standing where a visit begins has the
+// whole building inside their view: at the arrival point the far arch is about
+// 22 m off, and a 56° lens reaches roughly 13.5 m up at that distance. An
+// earlier, taller order put the second storey entirely above the frame.
+export const portalWidth=4.2, portalHeight=4.4, screenHeight=9.6;
 export const archRise=portalWidth/2;
 
 // Curved screens standing on the platform, one per museum or exhibition. The

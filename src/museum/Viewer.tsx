@@ -53,7 +53,7 @@ function Navigator(props:Controls & {plan:Building}){
     const h=current.current.plan.hall;
     const hall=Math.hypot(to.x-h.cx,to.z-h.cz)<space.gap;
     drift.current={t:0,
-      span:hall?2.5:1.15, back:hall?7:2.2, lift:hall?2.5:.55,
+      span:hall?2.5:1.15, back:hall?6:2.2, lift:hall?2.5:.55,
       turn:hall?.17:.05, dip:hall?-.2:-.05, to};
   },[camera,rig]);
   // Placing the rig somewhere along the move, where 0 is the start of it and 1

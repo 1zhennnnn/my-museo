@@ -31,12 +31,18 @@ const layers=[
   {seed:2029,count:18,size:2,tint:'#ffffff',drift:'104s',fade:.62},
 ];
 
-/** The arcade: five bays across the back, the middle one left for the cube. */
+/**
+ * The arcade, as a ring seen from inside it. Each bay is turned in space and
+ * pushed back, so the colonnade curves away instead of lying flat across the
+ * page — which is the one thing a row of rounded rectangles could never do.
+ * The middle bay is left standing behind the cube.
+ */
 const bays=[
-  {left:2,width:17,height:52,tone:.5},
-  {left:21,width:19,height:62,tone:.72},
-  {left:60,width:19,height:62,tone:.72},
-  {left:81,width:17,height:52,tone:.5},
+  {key:'l2',left:-5,width:30,height:72,turn:42,push:-50,tone:.5},
+  {key:'l1',left:13,width:28,height:82,turn:20,push:-250,tone:.68},
+  {key:'c', left:34,width:32,height:90,turn:0,push:-430,tone:.9},
+  {key:'r1',left:59,width:28,height:82,turn:-20,push:-250,tone:.68},
+  {key:'r2',left:75,width:30,height:72,turn:-42,push:-50,tone:.5},
 ];
 
 export default function Sky({works}:{works:Work[]}){
@@ -57,9 +63,10 @@ export default function Sky({works}:{works:Work[]}){
   return <div className="landing-sky" aria-hidden="true">
     <i className="landing-dawn"/>
     <div className="landing-arcade">
-      {bays.map(b=><i key={b.left} style={{
+      {bays.map(b=><i key={b.key} style={{
         left:b.left+'%', width:b.width+'%', height:b.height+'%',
         ['--tone' as string]:String(b.tone),
+        transform:`translate3d(0,0,${b.push}px) rotateY(${b.turn}deg)`,
       }}/>)}
     </div>
     <div className="landing-adrift">

@@ -216,16 +216,25 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
   from{transform:translate3d(-1.5%,0,0) scale(1.02)}
   to{transform:translate3d(1.5%,-1.5%,0) scale(1.08)}}
 
-/* The arcade: pale bays with round heads, standing a little darker than the
-   sky between them, which is all an arch needs to be at this distance. */
-.landing-arcade{position:absolute;inset:0;bottom:34%}
+/* The arcade, stood up in space. Each bay is turned and pushed back so the
+   colonnade curves away from the viewer; flat rounded rectangles across the
+   page read as wallpaper, and this reads as a room. The pier carries the
+   arch's own recess in its ::before, so there is something behind each one. */
+.landing-arcade{position:absolute;inset:0;bottom:34%;
+  perspective:1150px;perspective-origin:50% 72%;transform-style:preserve-3d}
 .landing-arcade i{position:absolute;bottom:0;display:block;
+  transform-origin:50% 100%;
   border-radius:50vw 50vw 0 0;
-  background:linear-gradient(177deg,#fdf1ea 0%,#f7e2de 42%,#efd2d4 100%);
-  opacity:calc(var(--tone)*.9);
-  box-shadow:0 0 70px 14px #ffffff3d;
-  -webkit-mask-image:linear-gradient(#000 62%,transparent 100%);
-  mask-image:linear-gradient(#000 62%,transparent 100%)}
+  background:linear-gradient(177deg,#fefaf6 0%,#f9e6e1 40%,#f0d3d5 100%);
+  opacity:calc(var(--tone)*.95);
+  box-shadow:0 26px 60px -18px #a8778342, 0 0 70px 14px #ffffff33;
+  -webkit-mask-image:linear-gradient(#000 66%,transparent 100%);
+  mask-image:linear-gradient(#000 66%,transparent 100%)}
+/* What stands behind the arch: a deeper, warmer recess inset from the pier. */
+.landing-arcade i::before{content:'';position:absolute;inset:16% 19% 0;
+  border-radius:50vw 50vw 0 0;
+  background:linear-gradient(176deg,#f0cdd6 0%,#edc3cf 44%,#e9bcc9 100%);
+  box-shadow:inset 0 14px 34px #b8808f3d}
 
 /* Pictures hanging in the bays, barely moving. */
 .landing-adrift{position:absolute;inset:0 0 34%}

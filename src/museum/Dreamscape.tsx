@@ -179,6 +179,77 @@ function useArchitrave(half:number,spring:number,band:number){
 const stoneColor='#fdf4ef', trimColor='#fffbf6';
 
 /**
+ * THE UPPER ORDER. A loggia standing on the cornice of the arcade: an
+ * iridescent balustrade, a pair of small arches per bay behind it, and a
+ * second cornice over the lot. It is all above standing height, so it adds
+ * nothing to the walk test — it is there to give the rotunda a storey, which
+ * is most of why the reference reads as a building and one ring of arches
+ * reads as a fence.
+ */
+const loggiaHeight=3.7;
+function Loggia({bay}:{bay:ScreenSpec}){
+  const base=bay.base+bay.height+.15;
+  const stone=useTexture(plaster,256,2), glass=useGlass();
+  const rail=useIridescence();
+  const posts=useMemo(()=>screenSegments(bay,16),[bay]);
+  const back=useMemo(()=>screenSegments(bay,13),[bay]);
+  const pair=useMemo(()=>[.28,.72].map(f=>screenFace(bay,f)),[bay]);
+  const half=.86, spring=1.55;
+  const open=useMemo(()=>new T.ShapeGeometry(archShape(half,spring),28),[]);
+  const ring=useMemo(()=>{
+    const outer=archShape(half+.2,spring);
+    outer.holes.push(new T.Path(archShape(half,spring).getPoints(40)));
+    return new T.ExtrudeGeometry(outer,{depth:.34,bevelEnabled:false});
+  },[]);
+  useEffect(()=>()=>{open.dispose();ring.dispose();},[open,ring]);
+  return <group>
+    {/* The back wall of the loggia, set behind the balustrade. */}
+    {back.map((f,i)=><mesh key={'b'+i} rotation={[0,f.yaw,0]} receiveShadow
+      position={[f.center[0],base+loggiaHeight/2,f.center[2]]}>
+      <boxGeometry args={[f.size[0],loggiaHeight,f.size[2]*.7]}/>
+      <meshStandardMaterial map={stone} color={stoneColor} roughness={.9}/></mesh>)}
+    {/* Two small arched openings per bay, with the sky behind them. */}
+    {pair.map((f,i)=><group key={'a'+i} position={[f.x,base+.9,f.z]} rotation={[0,f.yaw,0]}>
+      <mesh geometry={open} position={[0,0,-.2]} raycast={()=>null}>
+        <meshBasicMaterial map={glass}/></mesh>
+      <mesh geometry={ring} position={[0,0,-.1]} castShadow>
+        <meshStandardMaterial color={trimColor} roughness={.6}/></mesh>
+    </group>)}
+    {/* The balustrade. In the reference this is the one surface in the room
+        that is not stone — a sheet of glass catching the dawn. */}
+    {posts.map((f,i)=><mesh key={'r'+i} rotation={[0,f.yaw,0]} raycast={()=>null}
+      position={[f.center[0],base+.56,f.center[2]]}>
+      <boxGeometry args={[f.size[0],1.12,.1]}/>
+      <meshStandardMaterial map={rail} transparent opacity={.5} roughness={.1}
+        metalness={.25} envMapIntensity={2.2} side={T.DoubleSide}/></mesh>)}
+    {posts.map((f,i)=><mesh key={'h'+i} rotation={[0,f.yaw,0]} castShadow
+      position={[f.center[0],base+1.18,f.center[2]]}>
+      <boxGeometry args={[f.size[0]+.12,.14,.3]}/>
+      <meshStandardMaterial color={trimColor} roughness={.52}/></mesh>)}
+    {/* The crowning cornice. */}
+    {posts.map((f,i)=><group key={'c'+i}>
+      <mesh position={[f.center[0],base+loggiaHeight-.26,f.center[2]]} rotation={[0,f.yaw,0]} castShadow>
+        <boxGeometry args={[f.size[0]+.3,.3,f.size[2]]}/>
+        <meshStandardMaterial color={trimColor} roughness={.64}/></mesh>
+      <mesh position={[f.center[0],base+loggiaHeight,f.center[2]]} rotation={[0,f.yaw,0]}>
+        <boxGeometry args={[f.size[0]+.52,.26,f.size[2]*1.1]}/>
+        <meshStandardMaterial color="#fdf5ef" roughness={.58}/></mesh>
+    </group>)}
+  </group>;
+}
+
+/** Mother-of-pearl, for the balustrade: a few hues sliding into each other. */
+function useIridescence(){
+  return useTexture((ctx,size)=>{
+    const g=ctx.createLinearGradient(0,0,size,size);
+    g.addColorStop(0,'#cfe6f7');g.addColorStop(.24,'#e4d4f3');
+    g.addColorStop(.46,'#fbd9e6');g.addColorStop(.68,'#fdeacb');
+    g.addColorStop(.86,'#d6f0e4');g.addColorStop(1,'#cfe0f7');
+    ctx.fillStyle=g;ctx.fillRect(0,0,size,size);
+  },128,1);
+}
+
+/**
  * One bay of the arcade. The curved wall keeps the facets the collision test
  * is built from, so no part of it is a wall you cannot see; only the opening,
  * which carries no collision anyway, is faced with flat stonework.
@@ -227,23 +298,25 @@ function Bay({screen,portal,entry,tint}:{screen:Screen;portal:Portal;entry:Entry
           <boxGeometry args={[.92,.2,.56]}/>
           <meshStandardMaterial color={trimColor} roughness={.58}/></mesh>)}
       </group>
-      {/* The room beyond: a tinted, lit wall a little way back, so an arch
-          reads as a way into somewhere rather than as a hole in a screen. */}
-      <mesh position={[portal.x-nx*3.4,portal.base+archTop*.52,portal.z-nz*3.4]}
-        rotation={[0,portal.yaw,0]} raycast={()=>null}>
-        <planeGeometry args={[portal.width+3.4,archTop+2.4]}/>
-        <meshBasicMaterial color={tint} side={T.DoubleSide}/>
-      </mesh>
-      <pointLight position={[portal.x-nx*2,portal.base+2.8,portal.z-nz*2]}
-        intensity={26} distance={12} decay={1.8} color={tint}/>
+      {/* The room beyond. Not a tinted plane any more but a real recess with
+          a floor, two returns and a far wall: through an arch you see the
+          corner of somewhere, and it moves as you move. Nothing in it has
+          collision, because walking into the arch travels you to the gallery
+          long before you could reach the back of it. */}
+      <Recess portal={portal} tint={tint} height={archTop+2.2} entry={entry}/>
     </>}
-    {/* A blind arch where a category is listed but not yet built. */}
+    {/* A blind arch where a category is listed but not yet built: the same
+        stonework, but the opening is filled a little way back rather than
+        open, so it reads as a niche waiting for a door. */}
     {!screen.open&&<group position={at(plate+.02)} rotation={[0,portal.yaw,0]}>
       <mesh geometry={architrave} position={[0,0,.1]}>
         <meshStandardMaterial color="#f8ece6" roughness={.74}/></mesh>
+      <mesh geometry={tympanum} position={[0,0,-.55]} receiveShadow>
+        <meshStandardMaterial map={stone} color={stoneColor} roughness={.88}/></mesh>
+      <mesh position={[0,archTop*.5,-.7]} raycast={()=>null} receiveShadow>
+        <planeGeometry args={[openHalf*2,archTop]}/>
+        <meshStandardMaterial color="#e6d6d4" roughness={.96}/></mesh>
     </group>}
-    {/* The clerestory: one lit arched window per bay, up in the spandrel. */}
-    <Clerestory screen={screen} portal={portal} base={portal.base+archTop+1.5}/>
     {/* The cornice that runs round the whole rotunda. */}
     {cap.map((f,i)=><group key={'c'+i}>
       <mesh position={[f.center[0],screen.base+screen.height-.3,f.center[2]]} rotation={[0,f.yaw,0]} castShadow>
@@ -328,31 +401,54 @@ function WindowBay({bay}:{bay:ScreenSpec}){
   </group>;
 }
 
-/** A small arched window above the arcade, with the sky behind it. */
-function Clerestory({screen,portal,base}:{screen:Screen;portal:Portal;base:number}){
-  const glass=useGlass();
-  const half=1.05, spring=1.9;
-  const geo=useMemo(()=>new T.ShapeGeometry(archShape(half,spring),28),[]);
-  const reveal=useMemo(()=>{
-    const outer=archShape(half+.22,spring);
-    outer.holes.push(new T.Path(archShape(half,spring).getPoints(40)));
-    return new T.ExtrudeGeometry(outer,{depth:.3,bevelEnabled:false});
-  },[]);
-  useEffect(()=>()=>{geo.dispose();reveal.dispose();},[geo,reveal]);
+/**
+ * The recess behind an open arch: a short room in its own colour, lit from
+ * above, with a picture on the far wall. It is what gives the arch a depth to
+ * look into, which a flat tinted plane never had.
+ */
+function Recess({portal,tint,height,entry}:{portal:Portal;tint:string;height:number;entry:Entry}){
+  const deep=5.4, wide=portal.width+2.4;
   const nx=Math.sin(portal.yaw), nz=Math.cos(portal.yaw);
-  const stand=Math.max(0,screen.radius-Math.sqrt(Math.max(0,screen.radius**2-half*half)))+.3;
-  return <group position={[portal.x+nx*stand,base,portal.z+nz*stand]} rotation={[0,portal.yaw,0]}>
-    {/* The daylight in the opening, warm at the sill and cool at the head —
-        the same sky as outside, since that is what is behind it. */}
-    <mesh geometry={geo} raycast={()=>null} position={[0,0,-.1]}>
-      <meshBasicMaterial map={glass}/></mesh>
-    <mesh geometry={reveal} position={[0,0,-.06]} castShadow>
-      <meshStandardMaterial color={trimColor} roughness={.6}/></mesh>
-    {/* One mullion, so it reads as a window and not as a hole. */}
-    <mesh position={[0,spring*.52,.04]}><boxGeometry args={[.07,spring*1.04,.1]}/>
-      <meshStandardMaterial color={trimColor} roughness={.6}/></mesh>
-    {/* Daylight coming in through it, which is what lights the rotunda. */}
-    <pointLight position={[0,spring*.6,-2.4]} intensity={18} distance={15} decay={1.7} color="#fff0dd"/>
+  // Local axes: -n goes into the recess, and the cross axis runs along the wall.
+  const into=(d:number,across=0):Vec3=>[
+    portal.x-nx*d+nz*across, 0, portal.z-nz*d-nx*across];
+  const wall=(key:string,p:Vec3,y:number,size:[number,number],yaw:number)=>
+    <mesh key={key} position={[p[0],y,p[2]]} rotation={[0,yaw,0]} raycast={()=>null} receiveShadow>
+      <planeGeometry args={size}/>
+      <meshStandardMaterial color={tint} roughness={.94} side={T.DoubleSide}/></mesh>;
+  return <group>
+    {/* Floor, continuing the marble of the rotunda in shadow. */}
+    <mesh position={[into(deep/2)[0],portal.base+.02,into(deep/2)[2]]}
+      rotation={[-Math.PI/2,0,0]} raycast={()=>null} receiveShadow>
+      <planeGeometry args={[wide,deep]}/>
+      <meshStandardMaterial color="#e9d2d8" roughness={.3} metalness={.12} envMapIntensity={1.2}/>
+    </mesh>
+    {wall('back',into(deep),portal.base+height/2,[wide,height],portal.yaw)}
+    {[-1,1].map(e=>wall('side'+e,into(deep/2,e*wide/2),portal.base+height/2,[deep,height],portal.yaw+Math.PI/2))}
+    <mesh position={[into(deep/2)[0],portal.base+height,into(deep/2)[2]]}
+      rotation={[Math.PI/2,0,0]} raycast={()=>null}>
+      <planeGeometry args={[wide,deep]}/>
+      <meshStandardMaterial color="#fbeff0" roughness={.95} side={T.DoubleSide}/></mesh>
+    {/* A picture on the far wall, in the colour of the room it belongs to. */}
+    {entry.cover&&<FarPicture url={entry.cover} at={into(deep-.12)} yaw={portal.yaw} y={portal.base+2.3}/>}
+    {/* Daylight from above, falling down the far wall. */}
+    <spotLight position={[into(deep-1.1)[0],portal.base+height-.4,into(deep-1.1)[2]]}
+      angle={.9} penumbra={1} intensity={70} distance={13} decay={1.5} color="#fff3e4"/>
+    <pointLight position={[into(1.8)[0],portal.base+2.9,into(1.8)[2]]}
+      intensity={20} distance={10} decay={1.8} color={tint}/>
+  </group>;
+}
+function FarPicture({url,at,yaw,y}:{url:string;at:Vec3;yaw:number;y:number}){
+  const tex=useLoader(T.TextureLoader,url);
+  const image=tex.image as {width:number;height:number};
+  const aspect=image?image.width/image.height:1.4;
+  const h=Math.min(1.9,2.2/Math.max(aspect,.7)), w=h*aspect;
+  useEffect(()=>{tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;},[tex]);
+  return <group position={[at[0],y,at[2]]} rotation={[0,yaw,0]}>
+    <mesh position={[0,0,.03]}><boxGeometry args={[w+.2,h+.2,.07]}/>
+      <meshStandardMaterial color="#c9a46a" roughness={.42} metalness={.5}/></mesh>
+    <mesh position={[0,0,.075]}><planeGeometry args={[w,h]}/>
+      <meshBasicMaterial map={tex} toneMapped={false}/></mesh>
   </group>;
 }
 
@@ -492,6 +588,8 @@ export function Dreamscape({plan,layout}:{plan:Building;layout:Layout}){
     <Reflection bays={bays} walls={walls}/>
     {walls.map((w,i)=><WindowBay key={'win'+i} bay={w}/>)}
     {bays.map(b=><Bay key={b.screen.id} {...b}/>)}
+    {[...bays.map(b=>b.screen as ScreenSpec),...walls].map((b,i)=>
+      <Loggia key={'loggia'+i} bay={b}/>)}
     {stands.map((p,i)=><Standing key={p.id} plinth={p} seed={i*1.4}/>)}
   </>;
 }
