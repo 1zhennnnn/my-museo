@@ -40,7 +40,7 @@ function useStudioEnvironment(intensity:number){
 export function Architecture({layout,editing,plan,where,opening}:{
   layout:Layout; editing:boolean; plan:Building; where:Where; opening:Opening;
 }){
-  useStudioEnvironment(where==='hall'?.85:.64);
+  useStudioEnvironment(where==='hall'?.5:.64);
   return where==='hall'
     ? <Dreamscape plan={plan} layout={layout} opening={opening}/>
     : <Gallery plan={plan} layout={layout} editing={editing}/>;

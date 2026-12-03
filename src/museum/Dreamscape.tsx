@@ -46,7 +46,7 @@ const dice=(seed:number)=>{let n=seed>>>0;return ()=>((n=(n*1664525+1013904223)>
 
 /** Rose marble: a pale ground with a few soft veins wandering across it. */
 function marble(ctx:CanvasRenderingContext2D,size:number){
-  ctx.fillStyle='#e6c6cf';ctx.fillRect(0,0,size,size);
+  ctx.fillStyle='#dcb6c3';ctx.fillRect(0,0,size,size);
   const roll=dice(8821);
   for(let i=0;i<26;i++){
     ctx.beginPath();
@@ -110,7 +110,7 @@ function Sky({hall}:{hall:Hall}){
   const sky=useSky();
   return <mesh position={[hall.cx,0,hall.cz]} raycast={()=>null}>
     <sphereGeometry args={[skyRadius(hall),48,32]}/>
-    <meshBasicMaterial map={sky} side={T.BackSide} fog={false} toneMapped={false}/>
+    <meshBasicMaterial map={sky} side={T.BackSide} fog={false}/>
   </mesh>;
 }
 
@@ -127,10 +127,15 @@ function Floor({hall}:{hall:Hall}){
       <cylinderGeometry args={[reach,reach*.97,1.8,sides,1,true]}/>
       <meshStandardMaterial color="#e7cdd4" roughness={.72} side={T.DoubleSide}/>
     </mesh>
-    <mesh position={[0,.003,0]} rotation={[-Math.PI/2,0,0]} receiveShadow renderOrder={2}>
+    {/* Opaque, and polished rather than see-through. It used to be half
+        transparent with flat stand-ins for the arcade mirrored beneath it,
+        which read as pale slabs standing on the floor rather than as
+        reflections — and let the sky through besides. A glossy surface with
+        the room's own light on it is both more legible and more honest. */}
+    <mesh position={[0,.003,0]} rotation={[-Math.PI/2,0,0]} receiveShadow>
       <circleGeometry args={[reach,sides]}/>
-      <meshStandardMaterial map={stone} roughness={.12} metalness={.18}
-        envMapIntensity={1.7} transparent opacity={.68}/>
+      <meshStandardMaterial map={stone} roughness={.17} metalness={.3}
+        envMapIntensity={1.25}/>
     </mesh>
     {/* THE DAIS. A low disc of the same marble standing under whatever hangs
         over the middle of the room. 16 cm high, which is under the step the
@@ -191,7 +196,7 @@ function useArchitrave(half:number,spring:number,band:number){
   return geo;
 }
 
-const stoneColor='#fdf4ef', trimColor='#fffbf6';
+const stoneColor='#f2e2da', trimColor='#fbf0e8';
 
 /**
  * THE UPPER ORDER. A loggia standing on the cornice of the arcade: an
@@ -529,34 +534,6 @@ function Sign({portal,entry,y,arc}:{portal:Portal;entry:Entry;y:number;arc:numbe
   </mesh>;
 }
 
-/**
- * What the floor holds. Flat, unlit stand-ins for the arcade's masses, drawn
- * upside down beneath it: mirroring the real meshes would invert their normals
- * and light them from the inside, and this costs one draw call each.
- */
-function Reflection({bays,walls}:{bays:{screen:Screen;portal:Portal;tint:string}[];walls:ScreenSpec[]}){
-  return <group scale={[1,-1,1]}>
-    {walls.map((w,n)=>screenSegments(w,8).map((f,i)=>
-      <mesh key={'w'+n+'-'+i} position={f.center} rotation={[0,f.yaw,0]} raycast={()=>null}>
-        <boxGeometry args={f.size}/>
-        <meshBasicMaterial color="#f6e7e4" toneMapped={false}/></mesh>))}
-    {bays.map(({screen,portal,tint})=>{
-      const half=screen.open?openingHalf(screen,portal.width):0;
-      const parts=screen.open
-        ? [...screenSegments(screen,8,0,.5-half),...screenSegments(screen,8,.5+half,1)]
-        : screenSegments(screen,16);
-      return <group key={'r'+screen.id}>
-        {parts.map((f,i)=><mesh key={i} position={f.center} rotation={[0,f.yaw,0]} raycast={()=>null}>
-          <boxGeometry args={f.size}/>
-          <meshBasicMaterial color="#f6e7e4" toneMapped={false}/></mesh>)}
-        {screen.open&&<mesh raycast={()=>null} rotation={[0,portal.yaw,0]}
-          position={[portal.x-Math.sin(portal.yaw)*3.4,portal.base+3.2,portal.z-Math.cos(portal.yaw)*3.4]}>
-          <planeGeometry args={[portal.width+1.4,5.6]}/>
-          <meshBasicMaterial color={tint} side={T.DoubleSide}/></mesh>}
-      </group>;
-    })}
-  </group>;
-}
 
 // A sculpture on a plinth, standing in the gap between two arches. Pale stone
 // rather than bronze: in this room the dark metal of the galleries would be
@@ -616,13 +593,14 @@ function Sun({hall}:{hall:Hall}){
   return <>
     <primitive object={aim}/>
     <directionalLight ref={light} position={[hall.cx+16,24,hall.cz+11]}
-      intensity={1.75} color="#fff6ea" castShadow shadow-mapSize={[2048,2048]}
+      intensity={1.5} color="#fff6ea" castShadow shadow-mapSize={[2048,2048]}
       shadow-camera-left={-reach} shadow-camera-right={reach}
       shadow-camera-top={reach} shadow-camera-bottom={-reach}
       shadow-camera-near={1} shadow-camera-far={70}
       shadow-normalBias={.04} shadow-bias={-.0004}/>
   </>;
 }
+
 
 export function Dreamscape({plan,layout,opening}:{plan:Building;layout:Layout;opening:Opening}){
   const rooms=layout.rooms, hall=plan.hall, doors=portals(rooms);
@@ -643,17 +621,16 @@ export function Dreamscape({plan,layout,opening}:{plan:Building;layout:Layout;op
     {/* Dawn, not noon. The first pass lit the stone as brightly as the sky and
         the whole rotunda clipped to one flat pink; the range has to be left
         for the arches to be read by. */}
-    <hemisphereLight args={['#fdeee8','#f6ded7',1.42]}/>
-    <ambientLight intensity={.22} color="#fde8e0"/>
+    <hemisphereLight args={['#fdeee8','#f0d4cf',1.0]}/>
+    <ambientLight intensity={.12} color="#fde8e0"/>
     {/* A second, weaker sun from the other side. With one the far half of the
         rotunda was lit only by the floor's bounce and went grey. */}
     {/* A weak fill from the far side so the shaded half is not dead. It casts
         nothing, so it needs no target. */}
-    <directionalLight position={[hall.cx-18,20,hall.cz-14]} intensity={.5} color="#f6e4ee"/>
+    <directionalLight position={[hall.cx-18,20,hall.cz-14]} intensity={.34} color="#f6e4ee"/>
     <Sun hall={hall}/>
     <Sky hall={hall}/>
     <Floor hall={hall}/>
-    <Reflection bays={bays} walls={walls}/>
     {walls.map((w,i)=><WindowBay key={'win'+i} bay={w}/>)}
     {bays.map(b=><Bay key={b.screen.id} {...b}/>)}
     {[...bays.map(b=>b.screen as ScreenSpec),...walls].map((b,i)=>

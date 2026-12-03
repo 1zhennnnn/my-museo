@@ -298,7 +298,8 @@ export default function Viewer(props:Controls){
   // One clock for the opening, shared by the camera and the cube. Built once:
   // a second one would restart the shot on any re-render.
   const opening=useMemo(()=>newOpening(props.intro===true),[props.intro]);
-  return <Canvas shadows dpr={[1,1.65]} camera={{fov:56,near:.055,far:112}} gl={{antialias:true,alpha:false,toneMappingExposure:.82}}
+  return <Canvas shadows dpr={[1,1.65]} camera={{fov:56,near:.055,far:112}} gl={{antialias:true,alpha:false}}
+    onCreated={({gl})=>{gl.toneMappingExposure=.68;}}
     fallback={<div className="fallback">此瀏覽器無法開啟 WebGL。可從「展品目錄」查看本展作品。</div>}>
     <Suspense fallback={null}><Registry.Provider value={registry}>
       <Architecture layout={props.layout} plan={plan} where={where} opening={opening} editing={Boolean(props.onSlot)}/>
