@@ -72,7 +72,12 @@ export default function Museum({layout,collection,startInside=false,intro=false}
   const [fromCatalog,setFromCatalog]=useState(false);
   // The opening owns the screen until it hands over: no chrome, no walking,
   // and one way out of it.
-  const [live,setLive]=useState(!intro);
+  // Anyone who has asked for less motion gets the room, not the shot: the
+  // opening is a camera move from end to end, so there is nothing in it to
+  // soften — it is simply not played.
+  const [play]=useState(()=>intro&&!(typeof window!=='undefined'&&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches));
+  const [live,setLive]=useState(!play);
   const [skip,setSkip]=useState(0);
   const opened=useCallback(()=>setLive(true),[]);
   // A work opens in the floating focus space; everything else is a sheet.
@@ -268,7 +273,7 @@ export default function Museum({layout,collection,startInside=false,intro=false}
       </section>
       <div className="viewer-frame" ref={frame}>
         <div className="scene" onPointerDown={()=>setEntered(true)}>
-          <SceneBoundary onError={()=>setError(true)}><Viewer collection={collection} paused={!live||!!panel||atEntrance||!!transit} layout={layout} station={viewing!==null?roomStops[viewing]??null:station===null?null:tour[station]} reset={reset} pad={pad} onWork={inspect} onPose={reportPose} onReady={onReady} jump={jump} onPortal={enterPortal} intro={intro} skip={skip} onOpened={opened} approach={approach} onApproached={arrivedAtDoor}/></SceneBoundary>
+          <SceneBoundary onError={()=>setError(true)}><Viewer collection={collection} paused={!live||!!panel||atEntrance||!!transit} layout={layout} station={viewing!==null?roomStops[viewing]??null:station===null?null:tour[station]} reset={reset} pad={pad} onWork={inspect} onPose={reportPose} onReady={onReady} jump={jump} onPortal={enterPortal} intro={play} skip={skip} onOpened={opened} approach={approach} onApproached={arrivedAtDoor}/></SceneBoundary>
         </div>
         <div className="scene-tag"><i/>{station===null?'自由漫遊':'依序導覽'} · {location}</div>
         

@@ -14,6 +14,7 @@ import {openingHalf,screenFace,screenSegments,type ScreenSpec} from './screen';
 import {useRegistry} from './Registry';
 import {entranceFacts,type Layout} from './exhibition';
 import {ArtCube} from './ArtCube';
+import {Wisteria} from './Foliage';
 import type {Opening} from './intro';
 import {ribbon} from './ribbon';
 
@@ -538,7 +539,7 @@ function Sign({portal,entry,y,arc}:{portal:Portal;entry:Entry;y:number;arc:numbe
 // A sculpture on a plinth, standing in the gap between two arches. Pale stone
 // rather than bronze: in this room the dark metal of the galleries would be
 // the only black thing in sight.
-function Standing({plinth,seed}:{plinth:Plinth;seed:number}){
+function Standing({plinth,seed,figure}:{plinth:Plinth;seed:number;figure:boolean}){
   const geo=useMemo(ribbon,[]);
   useEffect(()=>()=>geo.dispose(),[geo]);
   const stone=useTexture(marble,256,1);
@@ -553,8 +554,8 @@ function Standing({plinth,seed}:{plinth:Plinth;seed:number}){
     <mesh position={[0,height+.06,0]} castShadow>
       <cylinderGeometry args={[radius+.1,radius+.06,.12,28]}/>
       <meshStandardMaterial color="#fdf5f1" roughness={.6}/></mesh>
-    <mesh geometry={geo} position={[0,height+1.18,0]} rotation={[0,-.3+seed,-.12]} scale={.92}
-      castShadow receiveShadow>
+    <mesh geometry={geo} position={[0,height+1.18,0]} rotation={[0,-.3+seed,figure?.1:-.12]}
+      scale={figure?1.04:.88} castShadow receiveShadow>
       <meshStandardMaterial color="#fbf2ee" roughness={.34} metalness={.04}
         envMapIntensity={1.7} side={T.DoubleSide}/></mesh>
   </group>;
@@ -635,7 +636,16 @@ export function Dreamscape({plan,layout,opening}:{plan:Building;layout:Layout;op
     {bays.map(b=><Bay key={b.screen.id} {...b}/>)}
     {[...bays.map(b=>b.screen as ScreenSpec),...walls].map((b,i)=>
       <Loggia key={'loggia'+i} bay={b}/>)}
-    {stands.map((p,i)=><Standing key={p.id} plinth={p} seed={i*1.4}/>)}
+    {stands.map((p,i)=><Standing key={p.id} plinth={p} seed={i*1.4} figure={i%2===0}/>)}
+    {/* Wisteria over the cornice of the two bays furthest to either side of
+        the arrival view, which is where the reference hangs it: framing what
+        you are looking at, not behind it and not behind you. */}
+    {[...bays].sort((a,b)=>Math.abs(b.screen.x-hall.cx)-Math.abs(a.screen.x-hall.cx))
+      .slice(0,2).map((b,i)=><Wisteria key={'vine'+b.screen.id} seed={7+i*5}
+      width={6} drop={4.2} strands={22}
+      at={[b.screen.x+Math.sin(b.screen.facing)*1.2,
+           b.screen.base+b.screen.height+.5,
+           b.screen.z+Math.cos(b.screen.facing)*1.2]}/>)}
     <CurvedBench bench={bench}/>
     {/* What the visitor sees first: the collection itself, hanging over the
         dais in the middle of the room. Clicking a face opens that work. */}

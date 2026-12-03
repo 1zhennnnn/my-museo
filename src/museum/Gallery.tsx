@@ -11,6 +11,7 @@ import {paintingWidth,type Layout,type Placement,type Slot} from './exhibition';
 import {returnPortals,space,type Building,type Portal} from './building';
 import {useRegistry} from './Registry';
 import {ribbon} from './ribbon';
+import {Wisteria} from './Foliage';
 
 function Block({p,s,color,map}:{p:Vec3;s:Vec3;color?:string;map?:T.Texture}){
   return <mesh position={p} castShadow receiveShadow><boxGeometry args={s}/>
@@ -266,6 +267,53 @@ function Roof({g,sky}:{g:Building['galleries'][number];sky:T.Texture}){
   </group>;
 }
 
+/**
+ * The room going on. Two shallow arched niches in the long wall, each with a
+ * lit recess behind it, which is what the reference's enfilade reads as from
+ * where the visitor stands. They are set at the ends of the wall, where no
+ * work hangs, so nothing has to move to make room for them — and they are
+ * recesses, not openings, so the collision plan is unchanged.
+ */
+function Enfilade({g}:{g:Building['galleries'][number]}){
+  const depth=g.maxZ-g.minZ, half=1.25, spring=2.5;
+  const outline=useMemo(()=>{
+    const s=new T.Shape();
+    s.moveTo(-half,0);s.lineTo(-half,spring);
+    for(let i=0;i<=28;i++){
+      const a=Math.PI*(1-i/28);
+      s.lineTo(half*Math.cos(a),spring+half*Math.sin(a));
+    }
+    s.lineTo(half,0);s.closePath();
+    return s;
+  },[]);
+  const band=useMemo(()=>{
+    const outer=new T.Shape();
+    const w=half+.26;
+    outer.moveTo(-w,0);outer.lineTo(-w,spring);
+    for(let i=0;i<=28;i++){
+      const a=Math.PI*(1-i/28);
+      outer.lineTo(w*Math.cos(a),spring+w*Math.sin(a));
+    }
+    outer.lineTo(w,0);outer.closePath();
+    outer.holes.push(new T.Path(outline.getPoints(40)));
+    return new T.ExtrudeGeometry(outer,{depth:.22,bevelEnabled:false});
+  },[outline]);
+  const face=useMemo(()=>new T.ShapeGeometry(outline,24),[outline]);
+  useEffect(()=>()=>{band.dispose();face.dispose();},[band,face]);
+  return <>{[.12,.88].map((f,i)=>{
+    const z=g.minZ+depth*f;
+    return <group key={f} position={[g.minX+.13,g.base,z]} rotation={[0,Math.PI/2,0]}>
+      {/* The far room, a little way back and lit from above. */}
+      <mesh geometry={face} position={[0,0,-.95]} raycast={()=>null} receiveShadow>
+        <meshStandardMaterial color={i?'#e7dcef':'#f0dfd6'} roughness={.95}/></mesh>
+      <mesh geometry={band} position={[0,0,-.06]} castShadow>
+        <meshStandardMaterial color="#fbf0e4" roughness={.8}/></mesh>
+      <pointLight position={[0,spring*.8,-.7]} intensity={9} distance={5} decay={1.7}
+        color="#fff2e2"/>
+    </group>;
+  })}</>;
+}
+
 /** A bench of the same bouclé as the hall's, down the middle of the room. */
 function RoomBench({g}:{g:Building['galleries'][number]}){
   const midX=(g.minX+g.maxX)/2, midZ=(g.minZ+g.maxZ)/2;
@@ -305,7 +353,12 @@ export function Gallery({plan,layout,editing}:{plan:Building;layout:Layout;editi
         <planeGeometry args={[space.width,g.maxZ-g.minZ]}/>
         <meshStandardMaterial map={floor} roughness={.19} metalness={.26} envMapIntensity={1.2}/></mesh>
       <Roof g={g} sky={sky}/>
+      <Enfilade g={g}/>
       <RoomBench g={g}/>
+      {/* Wisteria over the far left corner, which is where it falls in the
+          reference's view down the room. */}
+      <Wisteria seed={23} width={4.6} drop={3.2} strands={16}
+        at={[g.minX+2.6,g.base+space.height-.5,g.maxZ-2.2]}/>
       {/* A skirting, which the reference has and a white box never did. */}
       {[[g.minZ,0],[g.maxZ,0]].map(([z],i)=>
         <Block key={'s'+i} p={[(g.minX+g.maxX)/2,g.base+.14,z+(i?-.09:.09)]}
