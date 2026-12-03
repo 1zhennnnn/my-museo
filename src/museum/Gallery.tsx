@@ -17,8 +17,10 @@ function Block({p,s,color,map}:{p:Vec3;s:Vec3;color?:string;map?:T.Texture}){
     <meshStandardMaterial color={color??'white'} map={map??null} roughness={.87}/></mesh>;
 }
 
-// Plaster, for the walls and the plinths. Procedural because the rooms are
-// generated from the visitor's own data and there is no model file to texture.
+// Warm cream plaster for the walls, after the reference, which has no white
+// anywhere — the pictures carry the contrast against a warm ground, not a
+// cold one. Procedural because the rooms are generated from the visitor's own
+// data and there is no model file to texture.
 function limestone(){
   const canvas=document.createElement('canvas'); canvas.width=canvas.height=512;
   const ctx=canvas.getContext('2d')!;
@@ -28,14 +30,51 @@ function limestone(){
   for(let y=0;y<512;y++) for(let x=0;x<512;x++){
     const i=(y*512+x)*4;
     const n=(random()-.5)*13+2*Math.sin(y/7+Math.sin(x/32))+2.8*Math.sin((x+y)/37);
-    const v=235+n;
-    img.data.set([v,v-3,v-9,255],i);
+    const v=238+n;
+    img.data.set([v,v-7,v-16,255],i);
   }
   ctx.putImageData(img,0,0);
   const texture=new T.CanvasTexture(canvas);
   texture.wrapS=texture.wrapT=T.RepeatWrapping; texture.repeat.set(3,2);
   texture.colorSpace=T.SRGBColorSpace; texture.anisotropy=4;
   return texture;
+}
+
+/** The floor of a gallery: rose marble, as in the reference, lightly veined. */
+function roseMarble(){
+  const c=document.createElement('canvas');c.width=c.height=512;
+  const ctx=c.getContext('2d')!;
+  ctx.fillStyle='#e7d3dc';ctx.fillRect(0,0,512,512);
+  let seed=3301;
+  const roll=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
+  for(let i=0;i<22;i++){
+    ctx.beginPath();
+    let x=roll()*512,y=roll()*512;
+    ctx.moveTo(x,y);
+    for(let k=0;k<20;k++){x+=(roll()-.35)*42;y+=(roll()-.5)*26;ctx.lineTo(x,y);}
+    ctx.strokeStyle=i%3?'#ffffff80':'#c5a2b45e';
+    ctx.lineWidth=.5+roll()*2.1;ctx.stroke();
+  }
+  const t=new T.CanvasTexture(c);
+  t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(9,7);
+  t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t;
+}
+
+/** What is above the glazing: sky, and the blossom the reference has in it. */
+function skylight(){
+  const c=document.createElement('canvas');c.width=256;c.height=256;
+  const ctx=c.getContext('2d')!;
+  const g=ctx.createLinearGradient(0,0,0,256);
+  g.addColorStop(0,'#bcd9f4');g.addColorStop(.5,'#e3d4ee');g.addColorStop(1,'#fbdce4');
+  ctx.fillStyle=g;ctx.fillRect(0,0,256,256);
+  let seed=6677;
+  const roll=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
+  for(let i=0;i<120;i++){
+    const x=roll()*256,y=roll()*256,r=2+roll()*7;
+    ctx.fillStyle=roll()>.4?'#f6c9d8bb':'#ffffffa8';
+    ctx.beginPath();ctx.ellipse(x,y,r,r*.7,roll()*3,0,6.3);ctx.fill();
+  }
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;
 }
 
 const plaqueFont='"Fancy-FreeFont1"';
@@ -81,14 +120,23 @@ function Painting({item}:{item:Placement}){
   const dark=item.frame==='dark';
   return <group position={slot.center} rotation={[0,slot.yaw,0]} userData={{work:work.id,slot:item.slot}}>
     <group rotation={[0,0,T.MathUtils.degToRad(item.angle)]}>
+      {/* Gilt, after the reference, where every frame is gold and catches the
+          picture light along its mouldings. A dark frame stays dark: it is a
+          choice the curator made. */}
       {item.frame!=='none' && <>
-        <Block p={[0,0,0]} s={[w+.14,h+.14,.09]} color={dark?'#272824':'#553b26'}/>
-        <Block p={[0,0,.045]} s={[w+.065,h+.065,.025]} color={dark?'#43443e':'#bda16b'}/>
+        <mesh position={[0,0,0]} castShadow receiveShadow>
+          <boxGeometry args={[w+.26,h+.26,.11]}/>
+          <meshStandardMaterial color={dark?'#272824':'#b08b45'}
+            roughness={dark?.8:.34} metalness={dark?.05:.72} envMapIntensity={1.5}/></mesh>
+        <mesh position={[0,0,.04]}>
+          <boxGeometry args={[w+.1,h+.1,.03]}/>
+          <meshStandardMaterial color={dark?'#43443e':'#e2c589'}
+            roughness={dark?.7:.26} metalness={dark?.05:.8} envMapIntensity={1.9}/></mesh>
       </>}
-      <mesh position={[0,0,.062]}><planeGeometry args={[w,h]}/>
+      <mesh position={[0,0,.072]}><planeGeometry args={[w,h]}/>
         <meshBasicMaterial map={texture} toneMapped={false}/></mesh>
     </group>
-    <Plaque position={[w/2+.29,-h/2+.12,.015]} workId={item.work}/>
+    <Plaque position={[w/2+.4,-h/2+.1,.015]} workId={item.work}/>
   </group>;
 }
 
@@ -144,7 +192,7 @@ function PictureLight({slot}:{slot:Slot}){
       <meshStandardMaterial color="#e6e1d5" roughness={.6} metalness={.1}/>
     </mesh>
     <spotLight ref={light} position={at} angle={wall?.56:.5} penumbra={.78}
-      intensity={wall?90:60} distance={9} decay={1.7} color="#fff3df"
+      intensity={wall?34:26} distance={8} decay={1.8} color="#fff3df"
       castShadow={!wall} shadow-mapSize={[1024,1024]} shadow-bias={-.0005}/>
   </>;
 }
@@ -184,31 +232,85 @@ function ReturnDoor({portal:p}:{portal:Portal}){
   </group>;
 }
 
+/**
+ * The roof. Two cream slabs with a glazed strip between them down the length
+ * of the room: in the reference there are no lamps on the ceiling at all,
+ * only a long skylight and the daylight falling out of it. An earlier attempt
+ * extruded a barrel vault, which closed over the opening and lit the room
+ * like a furnace.
+ */
+function Roof({g,sky}:{g:Building['galleries'][number];sky:T.Texture}){
+  const midX=(g.minX+g.maxX)/2, midZ=(g.minZ+g.maxZ)/2, depth=g.maxZ-g.minZ;
+  const top=g.base+space.height, glazed=space.width*.26;
+  const side=(space.width-glazed)/2;
+  return <group>
+    {[-1,1].map(e=><mesh key={e} castShadow receiveShadow
+      position={[midX+e*(glazed+side)/2,top,midZ]}>
+      <boxGeometry args={[side,.18,depth]}/>
+      <meshStandardMaterial color="#f7ece0" roughness={.95}/></mesh>)}
+    {/* The glazing, set a little above the soffit so the opening has a reveal. */}
+    <mesh position={[midX,top-.04,midZ]} rotation={[Math.PI/2,0,0]} raycast={()=>null}>
+      <planeGeometry args={[glazed,depth]}/>
+      <meshBasicMaterial map={sky}/></mesh>
+    {[-1,1].map(e=><mesh key={'j'+e} position={[midX+e*glazed/2,top-.02,midZ]}>
+      <boxGeometry args={[.14,.3,depth]}/>
+      <meshStandardMaterial color="#fdf6ee" roughness={.7}/></mesh>)}
+    {/* Glazing bars across it. */}
+    {Array.from({length:8},(_,i)=><mesh key={i} raycast={()=>null}
+      position={[midX,top-.07,g.minZ+depth*(i+.5)/8]}>
+      <boxGeometry args={[glazed,.06,.1]}/>
+      <meshStandardMaterial color="#fdf6ee" roughness={.7}/></mesh>)}
+    {/* Daylight out of the opening, which is most of the light in this room. */}
+    {[-.3,0,.3].map(f=><pointLight key={f} color="#fff3e2" intensity={46} distance={22} decay={1.6}
+      position={[midX,top-1.4,midZ+depth*f]}/>)}
+  </group>;
+}
+
+/** A bench of the same bouclé as the hall's, down the middle of the room. */
+function RoomBench({g}:{g:Building['galleries'][number]}){
+  const midX=(g.minX+g.maxX)/2, midZ=(g.minZ+g.maxZ)/2;
+  const seat=useMemo(()=>new T.TorusGeometry(1.7,.36,12,36,1.9),[]);
+  const foot=useMemo(()=>new T.TorusGeometry(1.7,.07,8,36,1.9),[]);
+  useEffect(()=>()=>{seat.dispose();foot.dispose();},[seat,foot]);
+  return <group position={[midX-1.2,0,midZ+3.4]} rotation={[0,2.3,0]}>
+    <group rotation={[-Math.PI/2,0,0]}>
+      <mesh geometry={seat} position={[0,0,.4]} scale={[1,1,.5]} castShadow receiveShadow>
+        <meshStandardMaterial color="#fbf2e9" roughness={.97}/></mesh>
+      <mesh geometry={foot} position={[0,0,.05]} scale={[1,1,.6]} castShadow>
+        <meshStandardMaterial color="#c9a46a" roughness={.34} metalness={.72} envMapIntensity={1.5}/></mesh>
+    </group>
+  </group>;
+}
+
 export function Gallery({plan,layout,editing}:{plan:Building;layout:Layout;editing:boolean}){
   const {slots}=useRegistry(), slotIds=Object.keys(slots);
   const plaster=useMemo(()=>limestone(),[]);
-  useEffect(()=>()=>{plaster.dispose();},[plaster]);
+  const floor=useMemo(()=>roseMarble(),[]);
+  const sky=useMemo(()=>skylight(),[]);
+  useEffect(()=>()=>{plaster.dispose();floor.dispose();sky.dispose();},[plaster,floor,sky]);
   return <>
-    {/* A closed white box: bright, even and almost fogless, so the plaster
-        reads flat and the pictures carry every bit of the contrast. */}
-    <color attach="background" args={['#e4ded0']}/>
-    <fogExp2 attach="fog" args={['#d9cfbb',.004]}/>
-    <hemisphereLight args={['#fffaf2','#cfcbc3',1.9]}/>
-    <directionalLight position={[-4.8,4.25,3.8]} intensity={1.55} color="#fff1dd" castShadow
-      shadow-mapSize={[2048,2048]} shadow-camera-left={-8} shadow-camera-right={8}
-      shadow-camera-top={8} shadow-camera-bottom={-8} shadow-normalBias={.022} shadow-bias={-.00015}/>
+    {/* A warm room lit from above. The old version was a cold white box with
+        track lighting; the reference has cream plaster, a rose marble floor
+        and one long skylight, and the pictures read against warm, not white. */}
+    <color attach="background" args={['#efe2d6']}/>
+    <fogExp2 attach="fog" args={['#eadcd2',.0035]}/>
+    <hemisphereLight args={['#fff4e8','#e4cdd2',1.25]}/>
+    <ambientLight intensity={.16} color="#fff0e4"/>
+    <directionalLight position={[-4.8,5.4,3.8]} intensity={1.1} color="#fff1dd" castShadow
+      shadow-mapSize={[2048,2048]} shadow-camera-left={-16} shadow-camera-right={16}
+      shadow-camera-top={16} shadow-camera-bottom={-16} shadow-normalBias={.022} shadow-bias={-.00015}/>
     {plan.walls.map((b,i)=><Block key={i} p={b.center} s={b.size} map={plaster}/>)}
     {plan.galleries.map(g=><group key={g.id}>
       <mesh position={[(g.minX+g.maxX)/2,g.base+.003,(g.minZ+g.maxZ)/2]} rotation={[-Math.PI/2,0,0]} receiveShadow>
         <planeGeometry args={[space.width,g.maxZ-g.minZ]}/>
-        <meshStandardMaterial color="#e8e5de" roughness={.95}/></mesh>
-      <Block p={[(g.minX+g.maxX)/2,g.base+space.height,(g.minZ+g.maxZ)/2]} s={[space.width,.16,g.maxZ-g.minZ]} color="#f6f4ef"/>
-      <Block p={[(g.minX+g.maxX)/2,g.base+space.height-1.5,g.minZ+2.6]} s={[space.width*.78,.04,.055]} color="#484945"/>
-      {[.28,.72].map(f=><mesh key={f} position={[g.minX+space.width*f,g.base+space.height-1.64,g.minZ+2.6]} rotation={[.66,0,0]}>
-        <cylinderGeometry args={[.075,.095,.2,12]}/><meshStandardMaterial color="#41413b"/></mesh>)}
-      <pointLight position={[(g.minX+g.maxX)/2,g.base+space.height-2,(g.minZ+g.maxZ)/2]} intensity={120} distance={34} color="#fff6ea"/>
-      {/* Even fill so the white box reads flat and the works carry the contrast. */}
-      {[-.26,.26].map(f=><pointLight key={f} position={[g.minX+space.width*(.5+f),g.base+space.height-2.4,(g.minZ+g.maxZ)/2]} intensity={70} distance={26} color="#fffaf2"/>)}
+        <meshStandardMaterial map={floor} roughness={.19} metalness={.26} envMapIntensity={1.2}/></mesh>
+      <Roof g={g} sky={sky}/>
+      <RoomBench g={g}/>
+      {/* A skirting, which the reference has and a white box never did. */}
+      {[[g.minZ,0],[g.maxZ,0]].map(([z],i)=>
+        <Block key={'s'+i} p={[(g.minX+g.maxX)/2,g.base+.14,z+(i?-.09:.09)]}
+          s={[space.width,.28,.18]} color="#f3e6d8"/>)}
+      <Block p={[g.minX+.09,g.base+.14,(g.minZ+g.maxZ)/2]} s={[.18,.28,g.maxZ-g.minZ]} color="#f3e6d8"/>
       <WallText p={[g.maxX+.115,g.base+1.59,g.minZ+2.2]} yaw={Math.PI/2} width={.84} height={.38}
         title={g.name} lines={[g.exhibition?'EXHIBITION':'MUSEUM']}/>
     </group>)}

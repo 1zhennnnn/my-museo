@@ -99,6 +99,14 @@ export default function Museum({layout,collection,startInside=false,intro=false}
   // trip being started from inside the first — the portal test runs on every
   // pose report, and the pose does not change until the jump lands.
   const [transit,setTransit]=useState<{name:string;blurb?:string;out?:boolean}|null>(null);
+  // An entrance is approached before it is entered: the camera crosses the
+  // floor and arrives in the opening, and only then does the curtain cover
+  // the step through the wall into a gallery that is a kilometre away.
+  const [approach,setApproach]=useState<{id:string;n:number}|null>(null);
+  // Only ever increments: deriving the request number from the state would
+  // start again at one after a trip cleared it, and the viewer would take the
+  // repeat for the request it had already flown.
+  const trips=useRef(0);
   const moving=useRef(false), timers=useRef<number[]>([]);
   useEffect(()=>()=>{timers.current.forEach(clearTimeout);},[]);
   const stops=destinations(layout.rooms);
@@ -108,8 +116,9 @@ export default function Museum({layout,collection,startInside=false,intro=false}
   const facts=useMemo(()=>new Map(layout.rooms.map(room=>
     [room.id,entranceFacts(layout,collection,room)] as const)),[layout,collection]);
   const travel=useCallback((d:Destination)=>{
-    if(d.ready===false||moving.current)return;
+    if(d.ready===false||transit)return;
     moving.current=true;
+    setApproach(null);
     setTransit({name:d.name,blurb:d.blurb});
     setPanel(null);setFromCatalog(false);
     timers.current.push(window.setTimeout(()=>{
@@ -119,8 +128,27 @@ export default function Museum({layout,collection,startInside=false,intro=false}
       timers.current.push(window.setTimeout(()=>{
         setTransit(null);moving.current=false;
       },420));
-    },380));
-  },[]);
+    },300));
+  },[transit]);
+  /**
+   * Going through an arch. From the hall it is a move first and a cut second;
+   * from anywhere else — the gallery rail, the floor plan, a return doorway —
+   * there is nothing to walk across, so it travels straight away.
+   */
+  const head=useCallback((id:string,walk:boolean)=>{
+    if(moving.current)return;
+    const stop=destinations(layout.rooms).find(d=>d.id===id);
+    if(!stop||stop.ready===false)return;
+    if(!walk){travel(stop);return;}
+    moving.current=true;
+    setPanel(null);
+    setApproach({id,n:++trips.current});
+  },[layout.rooms,travel]);
+  const arrivedAtDoor=useCallback((id:string)=>{
+    moving.current=false;
+    const stop=destinations(layout.rooms).find(d=>d.id===id);
+    if(stop)travel(stop);
+  },[layout.rooms,travel]);
   // Stepping into a portal carries you into that museum or exhibition. The
   // arrival point is deep inside the gallery, so this cannot re-trigger.
   useEffect(()=>{
@@ -128,8 +156,7 @@ export default function Museum({layout,collection,startInside=false,intro=false}
     const stops=destinations(layout.rooms);
     for(const p of portals(layout.rooms)){
       if(!p.open||Math.hypot(pose.x-p.x,pose.z-p.z)>2.1)continue;
-      const stop=stops.find(d=>d.id===p.id);
-      if(stop){travel(stop);return;}
+      if(stops.some(d=>d.id===p.id)){head(p.id,false);return;}
     }
     // The spaces are detached, so the only way out of one is its return portal,
     // and it puts the visitor back at the doorway they came in by.
@@ -137,7 +164,7 @@ export default function Museum({layout,collection,startInside=false,intro=false}
       if(Math.hypot(pose.x-p.x,pose.z-p.z)>2.1)continue;
       travel(hallReturn(layout.rooms,p.id));return;
     }
-  },[pose,entered,panel,atEntrance,station,layout.rooms,travel]);
+  },[pose,entered,panel,atEntrance,station,layout.rooms,head]);
   // Standing near an entrance brings up what is behind it, the same way
   // standing near a work brings up its caption.
   const nearEntrance=useMemo(()=>{
@@ -152,9 +179,8 @@ export default function Museum({layout,collection,startInside=false,intro=false}
   // Tapping a doorway is the same journey as walking into it.
   const enterPortal=useCallback((id:string)=>{
     if(id.startsWith('return-')){travel(hallReturn(layout.rooms,id.slice(7)));return;}
-    const stop=destinations(layout.rooms).find(d=>d.id===id);
-    if(stop)travel(stop);
-  },[layout.rooms,travel]);
+    head(id,true);
+  },[layout.rooms,travel,head]);
   const frame=useRef<HTMLDivElement>(null),dialog=useRef<HTMLDialogElement>(null);
   const pad=useRef(new Set<Movement>());
   const close=useCallback(()=>{setPanel(p=>fromCatalog&&p&&p in collection?'catalog':null);setFromCatalog(false);},[fromCatalog]);
@@ -228,7 +254,7 @@ export default function Museum({layout,collection,startInside=false,intro=false}
       </section>
       <div className="viewer-frame" ref={frame}>
         <div className="scene" onPointerDown={()=>setEntered(true)}>
-          <SceneBoundary onError={()=>setError(true)}><Viewer collection={collection} paused={!live||!!panel||atEntrance||!!transit} layout={layout} station={station===null?null:tour[station]} reset={reset} pad={pad} onWork={inspect} onPose={reportPose} onReady={onReady} jump={jump} onPortal={enterPortal} intro={intro} skip={skip} onOpened={opened}/></SceneBoundary>
+          <SceneBoundary onError={()=>setError(true)}><Viewer collection={collection} paused={!live||!!panel||atEntrance||!!transit} layout={layout} station={station===null?null:tour[station]} reset={reset} pad={pad} onWork={inspect} onPose={reportPose} onReady={onReady} jump={jump} onPortal={enterPortal} intro={intro} skip={skip} onOpened={opened} approach={approach} onApproached={arrivedAtDoor}/></SceneBoundary>
         </div>
         <div className="scene-tag"><i/>{station===null?'自由漫遊':'依序導覽'} · {location}</div>
         
@@ -236,7 +262,7 @@ export default function Museum({layout,collection,startInside=false,intro=false}
         {(!ready||error)&&<div className="scene-loading">{error?'此裝置無法載入 3D 展廳，可開啟展品目錄。':'正在開啟 3D 展廳…'}</div>}
         {!live&&ready&&<button className="skip-opening" onClick={()=>setSkip(n=>n+1)}>略過開場動畫</button>}
         {/* The hall says one thing, where the reference says it. */}
-        {live&&inHall&&ready&&!atEntrance&&!panel&&<p className="hall-caption"><i/>選擇展間<i/></p>}
+        {live&&inHall&&ready&&!atEntrance&&!panel&&!approach&&!transit&&<p className="hall-caption"><i/>選擇展間<i/></p>}
         {ready&&!atEntrance&&live&&<>
           <button className="scene-button map-button" onClick={()=>setPanel('map')}><div className="mini-plan" aria-hidden="true"><Floorplan pose={pose} layout={layout} here={currentRoom} collection={collection}/></div><span><Icon name="map" size={15}/>全館平面圖</span></button>
           <div className="scene-tools"><button className="scene-button" aria-label="離開展廳" title="離開展廳" onClick={()=>setPanel('exit')}><Icon name="exit" size={17}/></button>
@@ -262,7 +288,7 @@ export default function Museum({layout,collection,startInside=false,intro=false}
               <small>{d.ready===false?'尚未建置':info?info.count+' 件展品':'所有入口'}</small></span>
           </button>;})}
         </nav>}
-        {ready&&!atEntrance&&live&&station===null&&!currentRoom&&<div className={'proximity entrance'+(nearEntrance&&!panel?' shown':'')} aria-live="polite">
+        {ready&&!atEntrance&&live&&!approach&&station===null&&!currentRoom&&<div className={'proximity entrance'+(nearEntrance&&!panel?' shown':'')} aria-live="polite">
           {nearEntrance&&<>
             {facts.get(nearEntrance.id)?.cover&&<img src={facts.get(nearEntrance.id)!.cover} alt=""/>}
             <span><strong>{nearEntrance.name}</strong>

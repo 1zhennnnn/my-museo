@@ -5,13 +5,13 @@ import * as T from 'three';
 import {Architecture,type Where} from './Architecture';
 import {eyeHeight,studioSpawn} from './room';
 import type {Layout, SlotId, Stop} from './exhibition';
-import {destinations,museumPlan,space,walkStep,hallEntry,hallFacing,hallOverview,type Building} from './building';
+import {destinations,museumPlan,portals,space,walkStep,hallEntry,hallFacing,hallOverview,type Building} from './building';
 import {getSlots} from './exhibition';
 import {Registry} from './Registry';
 import {Bloom,EffectComposer,SSAO,Vignette} from '@react-three/postprocessing';
 import {BlendFunction} from 'postprocessing';
 import type {Catalog,Vec3,WorkId} from './collection';
-import {advance,finish,newOpening,type Opening} from './intro';
+import {advance,easeBoth,finish,newOpening,type Opening} from './intro';
 
 export type Movement='forward'|'back'|'left'|'right';
 // `n` rises on every request so jumping twice to the same gallery still fires.
@@ -29,6 +29,10 @@ interface Controls {
   skip?:number;
   /** Called on the frame the opening hands control over. */
   onOpened?:()=>void;
+  /** Walk the camera up to an entrance and through it. `n` rises per request. */
+  approach?:{id:string;n:number}|null;
+  /** Called on the frame the camera reaches the doorway. */
+  onApproached?:(id:string)=>void;
 }
 const keyMap: Record<string,Movement> = {
   ArrowUp:'forward', KeyW:'forward', ArrowDown:'back', KeyS:'back',
@@ -135,6 +139,7 @@ function Navigator(props:Controls & {plan:Building;opening:Opening}){
     rig.position.set(j.at[0],j.at[1],j.at[2]);rig.rotation.y=j.yaw;
     camera.position.set(0,eyeHeight,0);camera.rotation.set(.018,0,0,'YXZ');
     saved.current=null;keys.current.clear();elapsed.current=1;
+    flight.current=null;
     arrive();settle(0);
   },[camera,rig,jumpTo,arrive,settle]);
   useEffect(()=>{
@@ -212,6 +217,30 @@ function Navigator(props:Controls & {plan:Building;opening:Opening}){
   },[props.layout.rooms]);
   const shotRef=useRef(shot); shotRef.current=shot;
   const skipped=useRef(props.skip??0);
+  // THE APPROACH. Choosing an entrance does not cut to it: the camera turns
+  // to face the arch, crosses the floor and arrives in the opening, and only
+  // then does the travel curtain take over for the step through the wall.
+  // Driven on the same clock discipline as the opening — a mutable ref and
+  // one callback at the end — for the same reason.
+  const flight=useRef<{t:number;span:number;id:string;
+    from:{x:number;y:number;z:number;yaw:number;pitch:number};
+    to:{x:number;y:number;z:number;yaw:number;pitch:number}}|null>(null);
+  const flightFor=useRef(0);
+  useEffect(()=>{
+    const ask=props.approach;
+    if(!ask||ask.n===flightFor.current)return;
+    flightFor.current=ask.n;
+    const door=portals(props.layout.rooms).find(p=>p.id===ask.id);
+    if(!door){props.onApproached?.(ask.id);return;}
+    // The portal's normal points back into the hall, so stepping the other
+    // way along it puts the camera in the opening rather than short of it.
+    const nx=Math.sin(door.yaw), nz=Math.cos(door.yaw);
+    flight.current={t:0,span:1.05,id:ask.id,
+      from:{x:rig.position.x,y:rig.position.y,z:rig.position.z,
+        yaw:rig.rotation.y,pitch:camera.rotation.x},
+      to:{x:door.x-nx*.5,y:door.base,z:door.z-nz*.5,
+        yaw:door.yaw+Math.PI,pitch:0}};
+  },[props.approach,props.layout.rooms,rig,camera,props]);
   useFrame((_,delta)=>{
     if(gl.xr.isPresenting)return;
     const dt=Math.min(delta,.05), {paused,station,pad}=current.current;
@@ -235,6 +264,26 @@ function Navigator(props:Controls & {plan:Building;opening:Opening}){
       // page reacts to the camera passing over the floor on its way in.
       current.current.onPose({x:to.at[0],y:to.at[1],z:to.at[2],yaw:to.yaw});
       if(done)current.current.onOpened?.();
+      return;
+    }
+    const going=flight.current;
+    if(going){
+      going.t+=Math.min(delta,.25);
+      const u=Math.min(1,going.t/going.span), e=easeBoth(u);
+      const {from,to}=going;
+      rig.position.set(from.x+(to.x-from.x)*e,from.y+(to.y-from.y)*e,from.z+(to.z-from.z)*e);
+      // Turn the short way round, so an entrance behind the visitor is not
+      // reached by swinging the whole room past them.
+      let turn=to.yaw-from.yaw;
+      while(turn>Math.PI)turn-=Math.PI*2;
+      while(turn<-Math.PI)turn+=Math.PI*2;
+      rig.rotation.y=from.yaw+turn*e;
+      camera.position.set(0,eyeHeight,0);
+      camera.rotation.set(from.pitch+(to.pitch-from.pitch)*e,0,0,'YXZ');
+      // Report the doorway, not the path: the pose test that opens portals
+      // must not fire again while the camera is on its way to one.
+      current.current.onPose({x:to.x,y:to.y,z:to.z,yaw:to.yaw});
+      if(u>=1){const {id}=going;flight.current=null;current.current.onApproached?.(id);}
       return;
     }
     // The arrival plays through the travel curtain, so it is not gated on
