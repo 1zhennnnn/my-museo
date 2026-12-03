@@ -92,6 +92,18 @@ export default function Museum({layout,collection,startInside=false,intro=false}
   },[collection,layout]);
   const currentRoom=suites(layout.rooms).find(g=>contains(g,pose.x,pose.z));
   const inHall=!currentRoom;
+  // The fixed viewing points of the room you are in: one in front of every
+  // work hanging in it, in the order they are hung. The reference's "explore
+  // room" control walks these rather than asking anyone to steer.
+  const roomStops=useMemo(()=>{
+    if(!currentRoom)return [];
+    return layout.placements
+      .filter(p=>contains(currentRoom,slots[p.slot].center[0],slots[p.slot].center[2]))
+      .sort((a,b)=>a.slot.localeCompare(b.slot))
+      .map(p=>({work:p.work,position:slots[p.slot].viewpoint,target:slots[p.slot].center}));
+  },[currentRoom,layout.placements,slots]);
+  const [viewing,setViewing]=useState<number|null>(null);
+  useEffect(()=>{setViewing(null);},[currentRoom?.id]);
   const location=currentRoom?.name??'幻境大廳';
   const [jump,setJump]=useState<Jump|null>(null);
   // Travelling is a fade, not a cut: the visitor is told where they are going
@@ -115,6 +127,7 @@ export default function Museum({layout,collection,startInside=false,intro=false}
   // card you get near it and the standing list all read from this one place.
   const facts=useMemo(()=>new Map(layout.rooms.map(room=>
     [room.id,entranceFacts(layout,collection,room)] as const)),[layout,collection]);
+  const roomFacts=currentRoom?facts.get(currentRoom.id):undefined;
   const travel=useCallback((d:Destination)=>{
     if(d.ready===false||transit)return;
     moving.current=true;
@@ -239,7 +252,8 @@ export default function Museum({layout,collection,startInside=false,intro=false}
       <div className="brand"><span className="brand-mark"><Icon name="museum" size={26}/></span><span>My Museo</span></div>
       <nav aria-label="展覽導覽">
         <button className={'nav-item '+(panel!=='catalog'&&!fromCatalog?'selected':'')} onClick={()=>{setPanel(null);setFromCatalog(false);}}><Icon name="cube" size={17}/>展廳漫遊</button>
-        <a className="nav-item" href="/curate"><Icon name="art" size={17}/>布展工作室</a>
+        <a className="nav-item" href="/add"><Icon name="art" size={17}/>新增作品</a>
+        <a className="nav-item" href="/curate"><Icon name="cube" size={17}/>布展工作室</a>
         <button className={'nav-item '+(panel==='catalog'||fromCatalog?'selected':'')} onClick={()=>{setPanel('catalog');setFromCatalog(false);}}><Icon name="book" size={17}/>展品目錄</button>
       </nav>
       <button className="help-link" onClick={()=>setPanel('help')}><Icon name="help" size={18}/><span>參觀說明</span></button>
@@ -254,7 +268,7 @@ export default function Museum({layout,collection,startInside=false,intro=false}
       </section>
       <div className="viewer-frame" ref={frame}>
         <div className="scene" onPointerDown={()=>setEntered(true)}>
-          <SceneBoundary onError={()=>setError(true)}><Viewer collection={collection} paused={!live||!!panel||atEntrance||!!transit} layout={layout} station={station===null?null:tour[station]} reset={reset} pad={pad} onWork={inspect} onPose={reportPose} onReady={onReady} jump={jump} onPortal={enterPortal} intro={intro} skip={skip} onOpened={opened} approach={approach} onApproached={arrivedAtDoor}/></SceneBoundary>
+          <SceneBoundary onError={()=>setError(true)}><Viewer collection={collection} paused={!live||!!panel||atEntrance||!!transit} layout={layout} station={viewing!==null?roomStops[viewing]??null:station===null?null:tour[station]} reset={reset} pad={pad} onWork={inspect} onPose={reportPose} onReady={onReady} jump={jump} onPortal={enterPortal} intro={intro} skip={skip} onOpened={opened} approach={approach} onApproached={arrivedAtDoor}/></SceneBoundary>
         </div>
         <div className="scene-tag"><i/>{station===null?'自由漫遊':'依序導覽'} · {location}</div>
         
@@ -279,15 +293,34 @@ export default function Museum({layout,collection,startInside=false,intro=false}
         {atEntrance&&<div className="entry-screen"><Icon name="museum" size={34}/><h2>展廳入口</h2><button className="tour-start" onClick={()=>{setEntered(true);setReset(x=>x+1);setAtEntrance(false);}}>進入展廳</button></div>}
         {/* The standing list of galleries: always on screen, never buried in a
             dialog, and derived from the rooms so a new one simply appears. */}
-        {ready&&!atEntrance&&live&&!inHall&&<nav className="gallery-rail" aria-label="展間列表">
-          {stops.map(d=>{const info=facts.get(d.id);return <button key={d.id} onClick={()=>travel(d)}
-            disabled={d.ready===false} title={d.ready===false?'尚未建置':d.blurb}
-            aria-current={d.name===location?'true':undefined}>
-            {info?.cover?<img src={info.cover} alt=""/>:<i aria-hidden="true"><Icon name="museum" size={15}/></i>}
-            <span><strong>{d.name}</strong>
-              <small>{d.ready===false?'尚未建置':info?info.count+' 件展品':'所有入口'}</small></span>
-          </button>;})}
-        </nav>}
+        {/* In a gallery the reference puts the name where it belongs: a
+            breadcrumb at the top, the title at the foot, and a control that
+            steps from work to work. No stack of cards over the pictures. */}
+        {ready&&!atEntrance&&live&&currentRoom&&<>
+          <nav className="room-crumb" aria-label="目前位置">
+            <button onClick={()=>travel(stops[0])}>我的博物館</button>
+            <i aria-hidden="true">/</i><span>{currentRoom.name}</span>
+          </nav>
+          <div className="room-count">
+            <span>{roomFacts?.count ?? 0} 件展品</span>
+            <button aria-label="全館平面圖" onClick={()=>setPanel('map')}><Icon name="map" size={17}/></button>
+          </div>
+          <div className="room-title">
+            <h2>{currentRoom.name}</h2>
+            {currentRoom.blurb&&<p>{currentRoom.blurb}</p>}
+          </div>
+          {roomStops.length>0&&<div className="room-explore">
+            <button aria-label="上一件" onClick={()=>setViewing(v=>
+              v===null?roomStops.length-1:(v+roomStops.length-1)%roomStops.length)}>
+              <Icon name="back" size={16}/></button>
+            <span>{viewing===null?'探索展間'
+              :collection[roomStops[viewing].work]?.title ?? '探索展間'}</span>
+            <button aria-label="下一件" onClick={()=>setViewing(v=>
+              v===null?0:(v+1)%roomStops.length)}>
+              <Icon name="next" size={16}/></button>
+            {viewing!==null&&<button className="room-free" onClick={()=>setViewing(null)}>自由漫遊</button>}
+          </div>}
+        </>}
         {ready&&!atEntrance&&live&&!approach&&station===null&&!currentRoom&&<div className={'proximity entrance'+(nearEntrance&&!panel?' shown':'')} aria-live="polite">
           {nearEntrance&&<>
             {facts.get(nearEntrance.id)?.cover&&<img src={facts.get(nearEntrance.id)!.cover} alt=""/>}

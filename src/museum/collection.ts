@@ -7,6 +7,9 @@ export interface Work {
   museum?: string; exhibition?: string;
   /** The visitor's own note, never written by anything but them. */
   note?: string;
+  /** When and where they saw it, as they entered it. Free text, not a date. */
+  visited?: string;
+  place?: string;
 }
 
 /** Works with no museum sit here rather than being hidden. */

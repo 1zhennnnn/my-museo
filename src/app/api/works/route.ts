@@ -26,9 +26,15 @@ export async function POST(request:Request){
   // hang: moving a piece must not lose what they remember of seeing it.
   const note=text('note');
   if(note.length>2000)return bad('個人筆記最多 2000 字。');
+  // When and where they saw it. Free text on purpose: a visit is remembered
+  // as "去年秋天" as often as it is as a date, and the record should not
+  // force one into the other.
+  const visited=text('visited'), place=text('place');
+  if(visited.length>60||place.length>80)return bad('參觀時間或地點太長。');
   const id=randomUUID(),image='/api/works/'+id;
   const work:Work={id,title,kind:kind as Work['kind'],english:'',artist:text('artist'),date:text('date'),medium:text('medium'),description:text('description'),
     museum:text('museum'),exhibition:text('exhibition'),note:note||undefined,
+    visited:visited||undefined,place:place||undefined,
     image,original:image+'?original=1',aspect:display.info.width/display.info.height};
   storeWork(work,original,display.data,'image/'+format);
   return Response.json(work,{status:201});
