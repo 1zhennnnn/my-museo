@@ -200,10 +200,71 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
 .cube-stage.blown{animation:cube-through .92s cubic-bezier(.62,0,.3,1) both}
 @keyframes cube-through{to{transform:scale(5.2)}}
 
+/* THE SKY. Everything behind the cube, and the only moving thing on the page
+   besides it. Three layers, each animating transform alone so none of them
+   costs a repaint: a slow wash of cold light, out-of-focus pieces of the
+   collection drifting through it, and motes falling past.
+   The base stays the museum's own warm black — what is new is the cold light
+   over it, which is the air of the hall this door opens onto. */
+.landing-sky{position:absolute;inset:0;overflow:hidden;pointer-events:none;contain:strict}
+
+.landing-aurora{position:absolute;inset:-30%;display:block;
+  background:
+    radial-gradient(44% 38% at 24% 26%,#3a5693c9,#3a569300 70%),
+    radial-gradient(30% 38% at 82% 72%,#6d4a2b8c,#6d4a2b00 66%),
+    radial-gradient(56% 38% at 62% 6%,#245f78a1,#245f7800 74%),
+    radial-gradient(46% 40% at 40% 92%,#2f4a8fbd,#2f4a8f00 74%),
+    radial-gradient(38% 46% at 4% 72%,#2d2a73c4,#2d2a7300 72%);
+  filter:blur(44px);opacity:.95;will-change:transform;
+  animation:sky-wash 54s ease-in-out infinite alternate}
+@keyframes sky-wash{
+  0%{transform:translate3d(-3%,-2%,0) scale(1)}
+  50%{transform:translate3d(3%,2.5%,0) scale(1.13)}
+  100%{transform:translate3d(-1.5%,-3.5%,0) scale(1.05)}}
+
+/* Pieces of the visitor's own collection, well out of focus — the same idea
+   as the shards adrift beyond the hall's platform. Each carries its own
+   distance and period inline, so no two move together. */
+.landing-adrift{position:absolute;inset:0}
+.landing-adrift span{position:absolute;display:block;border-radius:3px;
+  background-size:170% 170%;filter:blur(6px) saturate(.8) brightness(.9);opacity:.5;
+  -webkit-mask-image:radial-gradient(74% 74% at 50% 50%,#000 52%,transparent 100%);
+  mask-image:radial-gradient(74% 74% at 50% 50%,#000 52%,transparent 100%);
+  will-change:transform;
+  animation-name:sky-adrift;animation-timing-function:ease-in-out;
+  animation-iteration-count:infinite;animation-direction:alternate}
+@keyframes sky-adrift{
+  from{transform:translate3d(0,0,0) rotate(0deg)}
+  to{transform:translate3d(var(--dx),var(--dy),0) rotate(var(--tilt))}}
+
+/* The rim of the platform on the other side of the door, showing under it. */
+.landing-horizon{position:absolute;left:-10%;right:-10%;bottom:-6vh;height:40vh;display:block;
+  background:radial-gradient(62% 100% at 50% 100%,#8fa8e0,#4a5f9e5c 40%,#4a5f9e00 72%);
+  filter:blur(26px);opacity:.72;will-change:transform,opacity;
+  animation:sky-breathe 23s ease-in-out infinite alternate}
+@keyframes sky-breathe{
+  from{transform:translate3d(-2%,3vh,0) scaleY(.88);opacity:.5}
+  to{transform:translate3d(2%,-2vh,0) scaleY(1.14);opacity:.84}}
+
+/* Motes. One element per layer; the dots are its box-shadow, laid out over
+   two screens and scrolled by exactly one so the loop has no seam. */
+.landing-dust{position:absolute;top:-100vh;left:0;display:block;border-radius:50%;
+  background:transparent;will-change:transform;
+  animation:sky-fall linear infinite}
+@keyframes sky-fall{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,100vh,0)}}
+
+/* A still page for anyone who has asked for one. The layers stay — they are
+   the depth, not the motion — but nothing moves. */
+@media (prefers-reduced-motion:reduce){
+  .landing-aurora,.landing-adrift span,.landing-dust,.landing-horizon{animation:none}
+}
+
 /* Weighted to the left, where the title is: the cube on the right has to stay
-   legible, which a centred vignette put out. */
+   legible, which a centred vignette put out. It clears entirely by the right
+   third — it used to cover the whole page, which was fine over a flat colour
+   and swallowed the sky whole once there was one. */
 .landing-veil{position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(96deg,#17150f 4%,#17150fef 32%,#17150fab 52%,#17150f42 72%,#17150f8a 100%)}
+  background:linear-gradient(96deg,#17150fee 0%,#17150fe2 30%,#17150f8f 50%,#17150f2e 68%,#17150f00 86%)}
 
 .landing-top,.landing-foot{position:relative;z-index:2;display:flex;align-items:center;
   justify-content:space-between;gap:16px;width:min(1460px,90%);margin:auto}

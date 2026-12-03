@@ -4,6 +4,7 @@
 // and the heavy canvas never loads for someone who is just looking.
 import { useEffect, useMemo, useState } from 'react';
 import Cube from './Cube';
+import Sky from './Sky';
 import Icon from './Icon';
 import type { Catalog } from './collection';
 
@@ -27,6 +28,8 @@ export default function Landing({collection,count,onEnter}:{
     return ()=>window.removeEventListener('keydown',key);
   });
   return <div className={'landing'+(leaving?' leaving':'')}>
+    {/* Behind the cube, and behind the veil that keeps the title legible. */}
+    <Sky works={works}/>
     <Cube works={works} blown={leaving}/>
     <div className="landing-veil" aria-hidden="true"/>
 
