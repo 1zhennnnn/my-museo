@@ -1,5 +1,5 @@
 'use client';
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas,useFrame,useThree } from '@react-three/fiber';
 import * as T from 'three';
 import {Architecture,type Where} from './Architecture';
@@ -33,6 +33,39 @@ function Navigator(props:Controls & {plan:Building}){
   const rig=useMemo(()=>new T.Group(),[]);
   const saved=useRef<{position:T.Vector3;yaw:number;pitch:number}|null>(null);
   const keys=useRef(new Set<string>()), elapsed=useRef(1);
+  // ARRIVING. Every arrival is a short move rather than a cut: the rig is
+  // seated at its destination as before, then pulled back, lifted and turned
+  // slightly off true, and eased home over a couple of seconds. The first
+  // stretch of it plays under the travel curtain, so what the visitor sees is
+  // the last of a drift settling as the fade clears.
+  //
+  // Held, not computed per frame, because the destination is wherever the rig
+  // already is when the move is armed — the arrival logic does not change.
+  const drift=useRef<{
+    t:number;span:number;back:number;lift:number;turn:number;dip:number;
+    to:{x:number;y:number;z:number;yaw:number;pitch:number};
+  }|null>(null);
+  const arrive=useCallback(()=>{
+    const to={x:rig.position.x,y:rig.position.y,z:rig.position.z,
+      yaw:rig.rotation.y,pitch:camera.rotation.x};
+    // A void wants a long descent; a room wants barely more than a step, or
+    // the walls slide past fast enough to read as a stumble.
+    const h=current.current.plan.hall;
+    const hall=Math.hypot(to.x-h.cx,to.z-h.cz)<space.gap;
+    drift.current={t:0,
+      span:hall?2.5:1.15, back:hall?7:2.2, lift:hall?2.5:.55,
+      turn:hall?.17:.05, dip:hall?-.2:-.05, to};
+  },[camera,rig]);
+  // Placing the rig somewhere along the move, where 0 is the start of it and 1
+  // is the destination.
+  const settle=useCallback((at:number)=>{
+    const d=drift.current; if(!d)return;
+    const away=1-at;
+    rig.position.set(d.to.x+Math.sin(d.to.yaw)*d.back*away,
+      d.to.y+d.lift*away, d.to.z+Math.cos(d.to.yaw)*d.back*away);
+    rig.rotation.y=d.to.yaw+d.turn*away;
+    camera.rotation.x=d.to.pitch+d.dip*away;
+  },[camera,rig]);
   // Where a session begins. A visit starts on the hall platform; the curation
   // studio starts inside the first gallery it can edit, since the spaces are
   // detached and the old wing it used to open in has no slots worth placing a
@@ -62,15 +95,25 @@ function Navigator(props:Controls & {plan:Building}){
     rig.position.set(from.at[0],from.at[1],from.at[2]);rig.rotation.y=from.yaw;
     camera.position.set(0,eyeHeight,0);camera.rotation.set(.018,0,0,'YXZ');
     saved.current=null;elapsed.current=1;
-  },[camera,rig,props.reset]);
+    // This boundary suspends until the scene has actually loaded, so the first
+    // arrival plays when there is something to see rather than behind the
+    // loading notice.
+    arrive();settle(0);
+  },[camera,rig,props.reset,arrive,settle]);
   useEffect(()=>{
     const stop=props.station;
     if(stop){
+      // A tour station places the camera exactly, so an arrival still easing
+      // into place has to be dropped — but only when there is a station to go
+      // to. This effect also runs once on mount, where cancelling would kill
+      // the opening move a layout effect had just armed.
+      drift.current=null;
       saved.current??={position:rig.position.clone(),yaw:rig.rotation.y,pitch:camera.rotation.x};
       const [x,y,z]=stop.position,[tx,ty,tz]=stop.target;
       rig.position.set(x,y-eyeHeight,z);rig.rotation.y=Math.atan2(x-tx,z-tz);
       camera.position.y=eyeHeight;camera.rotation.x=Math.atan2(ty-y,Math.hypot(tx-x,tz-z));
     } else if(saved.current){
+      drift.current=null;
       rig.position.copy(saved.current.position);rig.rotation.y=saved.current.yaw;
       camera.position.y=eyeHeight;camera.rotation.x=saved.current.pitch;saved.current=null;
     }
@@ -84,7 +127,8 @@ function Navigator(props:Controls & {plan:Building}){
     rig.position.set(j.at[0],j.at[1],j.at[2]);rig.rotation.y=j.yaw;
     camera.position.set(0,eyeHeight,0);camera.rotation.set(.018,0,0,'YXZ');
     saved.current=null;keys.current.clear();elapsed.current=1;
-  },[camera,rig,jumpTo]);
+    arrive();settle(0);
+  },[camera,rig,jumpTo,arrive,settle]);
   useEffect(()=>{
     keys.current.clear();props.pad.current.clear();elapsed.current=1;
   },[props.paused,props.station,props.pad]);
@@ -94,6 +138,9 @@ function Navigator(props:Controls & {plan:Building}){
     function cancel(){press=null;keys.current.clear();current.current.pad.current.clear();}
     function down(e:PointerEvent){
       if(current.current.paused||e.button!==0||press)return;
+      // Taking hold of the view ends the arrival on the spot. A camera move
+      // that fights the visitor's own drag is worse than no camera move.
+      if(drift.current){settle(1);drift.current=null;}
       el.focus({preventScroll:true});
       // Capture keeps a drag alive outside the canvas, but losing it must not
       // lose the press itself — a tap still has to register without it.
@@ -130,7 +177,9 @@ function Navigator(props:Controls & {plan:Building}){
     function keyDown(e:KeyboardEvent){
       if(!keyMap[e.code]||current.current.paused||current.current.station||e.altKey||e.ctrlKey||e.metaKey)return;
       if(e.target instanceof Element && e.target.closest('input,select,textarea,[contenteditable="true"]'))return;
-      e.preventDefault();keys.current.add(e.code);
+      e.preventDefault();
+      if(drift.current){settle(1);drift.current=null;}
+      keys.current.add(e.code);
     }
     const keyUp=(e:KeyboardEvent)=>{keys.current.delete(e.code);};
     el.tabIndex=0;el.setAttribute('aria-label','3D 博物館，上下鍵前進後退，左右鍵轉向，點選展品可查看作品');
@@ -142,12 +191,25 @@ function Navigator(props:Controls & {plan:Building}){
       el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',cancel);
       window.removeEventListener('blur',cancel);window.removeEventListener('keydown',keyDown);window.removeEventListener('keyup',keyUp);
     };
-  },[camera,gl,scene,rig]);
+  },[camera,gl,scene,rig,settle]);
   useEffect(()=>{current.current.onReady();},[]);
   useFrame((_,delta)=>{
     if(gl.xr.isPresenting)return;
     const dt=Math.min(delta,.05), {paused,station,pad}=current.current;
-    if(!paused&&!station && (keys.current.size || pad.current.size)){
+    // The arrival plays through the travel curtain, so it is not gated on
+    // `paused` the way walking is — it is the camera's own move, not input.
+    const moving=drift.current;
+    if(moving){
+      if(pad.current.size){settle(1);drift.current=null;}
+      else{
+        moving.t+=dt;
+        const u=Math.min(1,moving.t/moving.span);
+        // Ease out on a cube: most of the distance early, then a long settle.
+        settle(1-Math.pow(1-u,3));
+        if(u>=1)drift.current=null;
+      }
+    }
+    if(!moving&&!paused&&!station && (keys.current.size || pad.current.size)){
       const held=new Set(pad.current);
       keys.current.forEach(code=>held.add(keyMap[code]));
       const turn=Number(held.has('left'))-Number(held.has('right'));
@@ -158,7 +220,16 @@ function Navigator(props:Controls & {plan:Building}){
       }
     }
     elapsed.current+=dt;
-    if(elapsed.current>.1){elapsed.current=0;current.current.onPose({x:rig.position.x,y:rig.position.y,z:rig.position.z,yaw:rig.rotation.y});}
+    if(elapsed.current>.1){
+      elapsed.current=0;
+      // Where the visitor has arrived, not where the camera has got to on its
+      // way there. Reporting the moving position would walk the rig past a
+      // doorway it is only drifting through, and fire that portal.
+      const at=drift.current?.to;
+      current.current.onPose(at
+        ? {x:at.x,y:at.y,z:at.z,yaw:at.yaw}
+        : {x:rig.position.x,y:rig.position.y,z:rig.position.z,yaw:rig.rotation.y});
+    }
   });
   return null;
 }
