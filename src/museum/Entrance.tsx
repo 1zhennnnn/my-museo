@@ -1,17 +1,18 @@
 'use client';
-// Chooses between the landing page and the museum. The museum is a dynamic
-// import so none of the three.js bundle is fetched until the visitor enters.
+// The way in. There is no separate front page any more: the hall is the front
+// page, as the reference has it, so this only waits for the museum's bundle
+// and then hands over — the opening shot inside it is what a visitor sees
+// first, and it holds a complete composition from its own first frame.
 import dynamic from 'next/dynamic';
-import { useState } from 'react';
-import Landing from './Landing';
 import type { Catalog } from './collection';
 import type { Layout } from './exhibition';
 
-const Museum = dynamic(()=>import('./Museum'),{ssr:false});
+const Museum = dynamic(()=>import('./Museum'),{
+  ssr:false,
+  loading:()=><div className="doorway"><span className="doorway-mark">MUSEO</span>
+    <span className="doorway-note">正在開啟幻境大廳…</span></div>,
+});
 
 export default function Entrance({layout,collection}:{layout:Layout;collection:Catalog}){
-  const [inside,setInside]=useState(false);
-  const count=Object.values(collection).filter(w=>layout.placements.some(p=>p.work===w.id)).length;
-  if(!inside) return <Landing collection={collection} count={count} onEnter={()=>setInside(true)}/>;
-  return <Museum layout={layout} collection={collection} startInside/>;
+  return <Museum layout={layout} collection={collection} startInside intro/>;
 }

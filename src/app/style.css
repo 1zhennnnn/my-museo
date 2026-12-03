@@ -357,3 +357,57 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
 .catalog-group .works{margin-top:6px}
 .jump-list button:disabled{opacity:.5;cursor:default;border-style:dashed}
 .jump-list button small{color:var(--mute);font-size:11.5px}
+
+/* ---------------------------------------------------------------- THE HALL
+   The hall is the front page, and the reference puts almost nothing on it:
+   the name, two links, and one line asking which gallery. The overlay chrome
+   the dark hall needed — white type on a black scrim — would be unreadable
+   over pale marble, so in the hall it turns to rose on nothing. */
+.doorway{position:fixed;inset:0;display:grid;place-content:center;gap:14px;
+  justify-items:center;background:linear-gradient(170deg,#f3dde2,#eccdd6 60%,#e6c6cf);
+  color:#6d4552}
+.doorway-mark{font:500 25px/1 var(--serif);letter-spacing:.42em;padding-left:.42em}
+.doorway-note{font-size:13px;color:#9a7682;
+  animation:doorway-breathe 2.2s ease-in-out infinite alternate}
+@keyframes doorway-breathe{from{opacity:.5}to{opacity:1}}
+
+.app.hall{background:#eccdd6}
+.app.hall header{background:none}
+.app.hall .header-inner{border-bottom:0}
+.app.hall :is(.brand,.nav-item,.nav-item.selected,.help-link){color:#4a3038;text-shadow:none}
+.app.hall .brand{letter-spacing:.2em}
+.app.hall .brand-mark{border-color:#4a303859;background:#ffffff6b}
+.app.hall .nav-item.selected:after{background:#8d6671}
+.app.hall .exhibition-head{display:none}
+.app.hall .control-bar{color:#5c3b45;text-shadow:none}
+.app.hall .hints{background:#fdf3eeb5;color:#5c3b45}
+.app.hall .scene-tag{background:#fdf3eed1;color:#5c3b45;border-color:#00000012}
+
+/* One line, centred under the cube, where the reference has "Choose a
+   gallery". It is a caption, not a control: the arches are the control. */
+.hall-caption{position:absolute;left:0;right:0;bottom:62px;z-index:3;margin:0;
+  display:flex;align-items:center;justify-content:center;gap:18px;
+  pointer-events:none;font:italic 400 clamp(17px,1.7vw,23px)/1 var(--serif);
+  color:#5c3b45;text-shadow:0 1px 10px #fff6;
+  animation:chrome-in .9s .1s ease both}
+.hall-caption i{width:clamp(28px,4vw,62px);height:1px;background:#5c3b4557}
+
+/* While the opening plays there is one control on screen, and it is the one
+   that ends it. */
+.app.opening :is(header,.exhibition-head,.control-bar,.gallery-rail,
+  .scene-tag,.map-button,.scene-tools,.touch-pad,.proximity){opacity:0;pointer-events:none}
+.skip-opening{position:absolute;right:26px;bottom:24px;z-index:6;
+  padding:9px 18px;border-radius:30px;border:1px solid #4a303833;
+  background:#fdf3eecc;backdrop-filter:blur(6px);color:#5c3b45;font-size:13px;
+  animation:chrome-in .7s 1s ease both}
+.skip-opening:hover{background:#fff;border-color:#4a30385c}
+@keyframes chrome-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* The chrome arrives rather than appears, which is stage four. */
+.app.immersive :is(header,.control-bar,.gallery-rail,.scene-tag,
+  .map-button,.scene-tools){transition:opacity .55s ease}
+
+@media (prefers-reduced-motion:reduce){
+  .hall-caption,.skip-opening{animation:none}
+  .doorway-note{animation:none}
+}

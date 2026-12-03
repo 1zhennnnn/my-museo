@@ -16,6 +16,7 @@ import type {Layout} from './exhibition';
 import type {Building} from './building';
 import {Dreamscape} from './Dreamscape';
 import {Gallery} from './Gallery';
+import type {Opening} from './intro';
 
 export type Where='hall'|'gallery';
 
@@ -36,11 +37,11 @@ function useStudioEnvironment(intensity:number){
   },[scene,env,intensity]);
 }
 
-export function Architecture({layout,editing,plan,where}:{
-  layout:Layout; editing:boolean; plan:Building; where:Where;
+export function Architecture({layout,editing,plan,where,opening}:{
+  layout:Layout; editing:boolean; plan:Building; where:Where; opening:Opening;
 }){
   useStudioEnvironment(where==='hall'?.85:.64);
   return where==='hall'
-    ? <Dreamscape plan={plan} layout={layout}/>
+    ? <Dreamscape plan={plan} layout={layout} opening={opening}/>
     : <Gallery plan={plan} layout={layout} editing={editing}/>;
 }

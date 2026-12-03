@@ -5,12 +5,13 @@ import * as T from 'three';
 import {Architecture,type Where} from './Architecture';
 import {eyeHeight,studioSpawn} from './room';
 import type {Layout, SlotId, Stop} from './exhibition';
-import {destinations,museumPlan,space,walkStep,hallEntry,hallFacing,type Building} from './building';
+import {destinations,museumPlan,space,walkStep,hallEntry,hallFacing,hallOverview,type Building} from './building';
 import {getSlots} from './exhibition';
 import {Registry} from './Registry';
 import {Bloom,EffectComposer,SSAO,Vignette} from '@react-three/postprocessing';
 import {BlendFunction} from 'postprocessing';
 import type {Catalog,Vec3,WorkId} from './collection';
+import {advance,finish,newOpening,type Opening} from './intro';
 
 export type Movement='forward'|'back'|'left'|'right';
 // `n` rises on every request so jumping twice to the same gallery still fires.
@@ -22,12 +23,18 @@ interface Controls {
   onWork:(id:WorkId)=>void; onPose:(pose:Pose)=>void; onReady:()=>void;
   /** Tapping a doorway goes through it, so a visit needs no walking at all. */
   onPortal?:(id:string)=>void;
+  /** Play the opening shot. False once it has run, or for a curation session. */
+  intro?:boolean;
+  /** Rises when the visitor asks to skip the opening. */
+  skip?:number;
+  /** Called on the frame the opening hands control over. */
+  onOpened?:()=>void;
 }
 const keyMap: Record<string,Movement> = {
   ArrowUp:'forward', KeyW:'forward', ArrowDown:'back', KeyS:'back',
   ArrowLeft:'left', KeyA:'left', KeyQ:'left', ArrowRight:'right', KeyD:'right', KeyE:'right',
 };
-function Navigator(props:Controls & {plan:Building}){
+function Navigator(props:Controls & {plan:Building;opening:Opening}){
   const {gl,camera,scene}=useThree(), current=useRef(props);
   current.current=props;
   const rig=useMemo(()=>new T.Group(),[]);
@@ -97,9 +104,10 @@ function Navigator(props:Controls & {plan:Building}){
     saved.current=null;elapsed.current=1;
     // This boundary suspends until the scene has actually loaded, so the first
     // arrival plays when there is something to see rather than behind the
-    // loading notice.
-    arrive();settle(0);
-  },[camera,rig,props.reset,arrive,settle]);
+    // loading notice. The opening shot is a move of its own and does its own
+    // seating, so the generic drift stands aside for it.
+    if(props.opening.live){arrive();settle(0);}
+  },[camera,rig,props.reset,arrive,settle,props.opening]);
   useEffect(()=>{
     const stop=props.station;
     if(stop){
@@ -193,9 +201,42 @@ function Navigator(props:Controls & {plan:Building}){
     };
   },[camera,gl,scene,rig,settle]);
   useEffect(()=>{current.current.onReady();},[]);
+  // THE OPENING SHOT. Stages one and two hold the far viewpoint while the
+  // cube gathers; stage three brings the camera down the axis of the hall to
+  // standing height. It runs whatever else is happening, because until it
+  // finishes nothing else can happen.
+  const shot=useMemo(()=>{
+    const from=hallOverview(props.layout.rooms);
+    const at=hallEntry(props.layout.rooms);
+    return {from, to:{at:[at[0],0,at[2]] as Vec3,yaw:hallFacing(props.layout.rooms),pitch:.018}};
+  },[props.layout.rooms]);
+  const shotRef=useRef(shot); shotRef.current=shot;
+  const skipped=useRef(props.skip??0);
   useFrame((_,delta)=>{
     if(gl.xr.isPresenting)return;
     const dt=Math.min(delta,.05), {paused,station,pad}=current.current;
+    const open=current.current.opening;
+    if(!open.live){
+      if((current.current.skip??0)!==skipped.current){
+        skipped.current=current.current.skip??0;finish(open);
+      }
+      // Real elapsed time, not the step the walk is clamped to: on a slow
+      // renderer that clamp stretched a four-second shot into half a minute.
+      const done=advance(open,Math.min(delta,.25)*1000);
+      const {from,to}=shotRef.current, u=open.camera;
+      rig.position.set(
+        from.at[0]+(to.at[0]-from.at[0])*u,
+        from.at[1]+(to.at[1]-from.at[1])*u,
+        from.at[2]+(to.at[2]-from.at[2])*u);
+      rig.rotation.y=from.yaw+(to.yaw-from.yaw)*u;
+      camera.position.set(0,eyeHeight,0);
+      camera.rotation.set(from.pitch+(to.pitch-from.pitch)*u,0,0,'YXZ');
+      // The pose reported is the one the visit starts from, so nothing in the
+      // page reacts to the camera passing over the floor on its way in.
+      current.current.onPose({x:to.at[0],y:to.at[1],z:to.at[2],yaw:to.yaw});
+      if(done)current.current.onOpened?.();
+      return;
+    }
     // The arrival plays through the travel curtain, so it is not gated on
     // `paused` the way walking is — it is the camera's own move, not input.
     const moving=drift.current;
@@ -254,11 +295,14 @@ export default function Viewer(props:Controls){
   // The curation studio opens inside a gallery; a visit opens in the hall.
   // Starting from the right one avoids building the wrong world for a frame.
   const [where,setWhere]=useState<Where>(props.onSlot?'gallery':'hall');
-  return <Canvas shadows dpr={[1,1.65]} camera={{fov:56,near:.055,far:112}} gl={{antialias:true,alpha:false}}
+  // One clock for the opening, shared by the camera and the cube. Built once:
+  // a second one would restart the shot on any re-render.
+  const opening=useMemo(()=>newOpening(props.intro===true),[props.intro]);
+  return <Canvas shadows dpr={[1,1.65]} camera={{fov:56,near:.055,far:112}} gl={{antialias:true,alpha:false,toneMappingExposure:.82}}
     fallback={<div className="fallback">此瀏覽器無法開啟 WebGL。可從「展品目錄」查看本展作品。</div>}>
     <Suspense fallback={null}><Registry.Provider value={registry}>
-      <Architecture layout={props.layout} plan={plan} where={where} editing={Boolean(props.onSlot)}/>
-      <Navigator {...props} plan={plan}/>
+      <Architecture layout={props.layout} plan={plan} where={where} opening={opening} editing={Boolean(props.onSlot)}/>
+      <Navigator {...props} plan={plan} opening={opening}/>
       <Locale plan={plan} onChange={setWhere}/>
     </Registry.Provider></Suspense>
     {/* Both worlds want ambient occlusion in place of the baked lighting a

@@ -5,14 +5,16 @@
 // whole world — its own background, air, light and materials, shared with
 // nothing — because the galleries it leads to are white boxes, and a white box
 // and a rotunda want opposite everything.
-import {useMemo,useEffect} from 'react';
+import {useEffect,useMemo,useRef} from 'react';
 import {useLoader} from '@react-three/fiber';
 import * as T from 'three';
 import type {Vec3} from './collection';
-import {archRise,hallPlinths,portalHeight,portals,screens,windowBays,type Building,type Hall,type Plinth,type Portal,type Screen} from './building';
+import {archRise,hallBench,hallPlinths,portalHeight,portalWidth,portals,screens,windowBays,type Bench,type Building,type Hall,type Plinth,type Portal,type Screen} from './building';
 import {openingHalf,screenFace,screenSegments,type ScreenSpec} from './screen';
 import {useRegistry} from './Registry';
 import {entranceFacts,type Layout} from './exhibition';
+import {ArtCube} from './ArtCube';
+import type {Opening} from './intro';
 import {ribbon} from './ribbon';
 
 /** What an entrance tells the visitor before they walk through it. */
@@ -130,13 +132,26 @@ function Floor({hall}:{hall:Hall}){
       <meshStandardMaterial map={stone} roughness={.12} metalness={.18}
         envMapIntensity={1.7} transparent opacity={.68}/>
     </mesh>
-    {/* The dais, as two inlaid lines rather than a raised disc — as a slab it
-        read as one flat pink shape covering a quarter of the view. */}
-    {[[4.5,4.62],[6.9,6.99]].map(([a,b])=>
-      <mesh key={a} position={[0,.012,0]} rotation={[-Math.PI/2,0,0]} renderOrder={3} raycast={()=>null}>
-        <ringGeometry args={[a,b,sides]}/>
-        <meshBasicMaterial color="#d7a9b9" transparent opacity={.5}/>
-      </mesh>)}
+    {/* THE DAIS. A low disc of the same marble standing under whatever hangs
+        over the middle of the room. 16 cm high, which is under the step the
+        walk test allows, so it can be walked straight onto and needs no
+        collision of its own. */}
+    <mesh position={[0,.08,0]} receiveShadow castShadow>
+      <cylinderGeometry args={[4.3,4.42,.16,sides]}/>
+      {/* Matte, unlike the floor around it. Polished, the sun burned a hole
+          of pure white into the middle of it, right where the cube hangs. */}
+      <meshStandardMaterial map={stone} color="#f6e4e6" roughness={.66} metalness={.03}
+        envMapIntensity={.7}/>
+    </mesh>
+    <mesh position={[0,.166,0]} rotation={[-Math.PI/2,0,0]} renderOrder={3} raycast={()=>null}>
+      <ringGeometry args={[4.0,4.12,sides]}/>
+      <meshBasicMaterial color="#e0b4c2" transparent opacity={.55}/>
+    </mesh>
+    {/* The ring scribed in the floor around it, as in the reference. */}
+    <mesh position={[0,.012,0]} rotation={[-Math.PI/2,0,0]} renderOrder={3} raycast={()=>null}>
+      <ringGeometry args={[7.0,7.1,sides]}/>
+      <meshBasicMaterial color="#d7a9b9" transparent opacity={.45}/>
+    </mesh>
   </group>;
 }
 
@@ -191,8 +206,8 @@ function Loggia({bay}:{bay:ScreenSpec}){
   const base=bay.base+bay.height+.15;
   const stone=useTexture(plaster,256,2), glass=useGlass();
   const rail=useIridescence();
-  const posts=useMemo(()=>screenSegments(bay,16),[bay]);
-  const back=useMemo(()=>screenSegments(bay,13),[bay]);
+  const posts=useMemo(()=>screenSegments(bay,24),[bay]);
+  const back=useMemo(()=>screenSegments(bay,22),[bay]);
   const pair=useMemo(()=>[.28,.72].map(f=>screenFace(bay,f)),[bay]);
   const half=.86, spring=1.55;
   const open=useMemo(()=>new T.ShapeGeometry(archShape(half,spring),28),[]);
@@ -259,11 +274,11 @@ function Bay({screen,portal,entry,tint}:{screen:Screen;portal:Portal;entry:Entry
   const openHalf=portal.width/2, spring=portal.height, archTop=spring+archRise;
   const {solid,header}=useMemo(()=>({
     solid:screen.open
-      ? [...screenSegments(screen,6,0,.5-half),...screenSegments(screen,6,.5+half,1)]
-      : screenSegments(screen,13),
+      ? [...screenSegments(screen,10,0,.5-half),...screenSegments(screen,10,.5+half,1)]
+      : screenSegments(screen,22),
     header:screen.open?screenSegments(screen,3,.5-half,.5+half):[],
   }),[screen,half]);
-  const cap=useMemo(()=>screenSegments(screen,16),[screen]);
+  const cap=useMemo(()=>screenSegments(screen,24),[screen]);
   // A flat plate on a curved wall stands off the arc by its own sagitta, or
   // its ends sink into the stone.
   const sagitta=(width:number)=>Math.max(0,screen.radius-Math.sqrt(Math.max(0,screen.radius**2-width*width/4)));
@@ -298,6 +313,14 @@ function Bay({screen,portal,entry,tint}:{screen:Screen;portal:Portal;entry:Entry
           <boxGeometry args={[.92,.2,.56]}/>
           <meshStandardMaterial color={trimColor} roughness={.58}/></mesh>)}
       </group>
+      {/* What a click lands on. An arch is an opening, not a surface, so it
+          needs something in it to be hit: a pane across the doorway that is
+          drawn as nothing and raycast as the portal. */}
+      <mesh userData={{portal:portal.id}} rotation={[0,portal.yaw,0]}
+        position={[portal.x,portal.base+archTop*.45,portal.z]}>
+        <planeGeometry args={[portal.width,archTop*.9]}/>
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} side={T.DoubleSide}/>
+      </mesh>
       {/* The room beyond. Not a tinted plane any more but a real recess with
           a floor, two returns and a far wall: through an arch you see the
           corner of somewhere, and it moves as you move. Nothing in it has
@@ -348,7 +371,7 @@ function Bay({screen,portal,entry,tint}:{screen:Screen;portal:Portal;entry:Entry
  */
 function WindowBay({bay}:{bay:ScreenSpec}){
   const stone=useTexture(plaster,256,2), glass=useGlass();
-  const wall=useMemo(()=>screenSegments(bay,13),[bay]);
+  const wall=useMemo(()=>screenSegments(bay,22),[bay]);
   const half=1.18, spring=portalHeight-.1, inward=bay.facing;
   const nx=Math.sin(inward), nz=Math.cos(inward);
   const light=useMemo(()=>new T.ShapeGeometry(archShape(half,spring),36),[spring]);
@@ -360,7 +383,7 @@ function WindowBay({bay}:{bay:ScreenSpec}){
   useEffect(()=>()=>{light.dispose();reveal.dispose();},[light,reveal]);
   const stand=Math.max(0,bay.radius-Math.sqrt(Math.max(0,bay.radius**2-(half+.4)**2)))+.3;
   const mid=useMemo(()=>screenSegments(bay,1)[0],[bay]);
-  const cap=useMemo(()=>screenSegments(bay,16),[bay]);
+  const cap=useMemo(()=>screenSegments(bay,24),[bay]);
   return <group>
     {wall.map((f,i)=><mesh key={i} position={f.center} rotation={[0,f.yaw,0]} receiveShadow castShadow>
       <boxGeometry args={f.size}/>
@@ -421,19 +444,25 @@ function Recess({portal,tint,height,entry}:{portal:Portal;tint:string;height:num
     <mesh position={[into(deep/2)[0],portal.base+.02,into(deep/2)[2]]}
       rotation={[-Math.PI/2,0,0]} raycast={()=>null} receiveShadow>
       <planeGeometry args={[wide,deep]}/>
-      <meshStandardMaterial color="#e9d2d8" roughness={.3} metalness={.12} envMapIntensity={1.2}/>
+      {/* Deep enough to take the sun that comes through the arch without
+          clipping: a pale floor here read as two white holes at the foot of
+          every opening. */}
+      <meshStandardMaterial color="#b9929f" roughness={.88} metalness={0} envMapIntensity={.25}/>
     </mesh>
     {wall('back',into(deep),portal.base+height/2,[wide,height],portal.yaw)}
     {[-1,1].map(e=>wall('side'+e,into(deep/2,e*wide/2),portal.base+height/2,[deep,height],portal.yaw+Math.PI/2))}
     <mesh position={[into(deep/2)[0],portal.base+height,into(deep/2)[2]]}
       rotation={[Math.PI/2,0,0]} raycast={()=>null}>
       <planeGeometry args={[wide,deep]}/>
-      <meshStandardMaterial color="#fbeff0" roughness={.95} side={T.DoubleSide}/></mesh>
+      <meshStandardMaterial color="#efdcdd" roughness={.96} side={T.DoubleSide}/></mesh>
     {/* A picture on the far wall, in the colour of the room it belongs to. */}
     {entry.cover&&<FarPicture url={entry.cover} at={into(deep-.12)} yaw={portal.yaw} y={portal.base+2.3}/>}
-    {/* Daylight from above, falling down the far wall. */}
-    <spotLight position={[into(deep-1.1)[0],portal.base+height-.4,into(deep-1.1)[2]]}
-      angle={.9} penumbra={1} intensity={70} distance={13} decay={1.5} color="#fff3e4"/>
+    {/* Daylight from above, falling down the far wall. A spot light here
+        aimed itself at the scene's origin — which is three hundred metres
+        away, so its beam swept across the rotunda floor and burned a white
+        hole in the middle of the room. A point light needs no target. */}
+    <pointLight position={[into(deep-1.3)[0],portal.base+height-.7,into(deep-1.3)[2]]}
+      intensity={34} distance={11} decay={1.7} color="#fff3e4"/>
     <pointLight position={[into(1.8)[0],portal.base+2.9,into(1.8)[2]]}
       intensity={20} distance={10} decay={1.8} color={tint}/>
   </group>;
@@ -456,7 +485,7 @@ function FarPicture({url,at,yaw,y}:{url:string;at:Vec3;yaw:number;y:number}){
 // gilt frame on the pier beside the opening.
 function Cover({screen,url}:{screen:Screen;url:string}){
   const tex=useLoader(T.TextureLoader,url);
-  const face=useMemo(()=>screenFace(screen,.145),[screen]);
+  const face=useMemo(()=>screenFace(screen,.5-openingHalf(screen,portalWidth)-.055),[screen]);
   const image=tex.image as {width:number;height:number};
   const aspect=image?image.width/image.height:1.4;
   const h=Math.min(2.2,2.5/Math.max(aspect,.7)), w=h*aspect;
@@ -507,23 +536,23 @@ function Sign({portal,entry,y,arc}:{portal:Portal;entry:Entry;y:number;arc:numbe
  */
 function Reflection({bays,walls}:{bays:{screen:Screen;portal:Portal;tint:string}[];walls:ScreenSpec[]}){
   return <group scale={[1,-1,1]}>
-    {walls.map((w,n)=>screenSegments(w,5).map((f,i)=>
+    {walls.map((w,n)=>screenSegments(w,8).map((f,i)=>
       <mesh key={'w'+n+'-'+i} position={f.center} rotation={[0,f.yaw,0]} raycast={()=>null}>
         <boxGeometry args={f.size}/>
         <meshBasicMaterial color="#f6e7e4" toneMapped={false}/></mesh>))}
     {bays.map(({screen,portal,tint})=>{
       const half=screen.open?openingHalf(screen,portal.width):0;
       const parts=screen.open
-        ? [...screenSegments(screen,5,0,.5-half),...screenSegments(screen,5,.5+half,1)]
-        : screenSegments(screen,11);
+        ? [...screenSegments(screen,8,0,.5-half),...screenSegments(screen,8,.5+half,1)]
+        : screenSegments(screen,16);
       return <group key={'r'+screen.id}>
         {parts.map((f,i)=><mesh key={i} position={f.center} rotation={[0,f.yaw,0]} raycast={()=>null}>
           <boxGeometry args={f.size}/>
           <meshBasicMaterial color="#f6e7e4" toneMapped={false}/></mesh>)}
         {screen.open&&<mesh raycast={()=>null} rotation={[0,portal.yaw,0]}
-          position={[portal.x-Math.sin(portal.yaw)*3.4,portal.base+2.4,portal.z-Math.cos(portal.yaw)*3.4]}>
+          position={[portal.x-Math.sin(portal.yaw)*3.4,portal.base+3.2,portal.z-Math.cos(portal.yaw)*3.4]}>
           <planeGeometry args={[portal.width+1.4,5.6]}/>
-          <meshBasicMaterial color={tint} toneMapped={false} side={T.DoubleSide}/></mesh>}
+          <meshBasicMaterial color={tint} side={T.DoubleSide}/></mesh>}
       </group>;
     })}
   </group>;
@@ -554,7 +583,48 @@ function Standing({plinth,seed}:{plinth:Plinth;seed:number}){
   </group>;
 }
 
-export function Dreamscape({plan,layout}:{plan:Building;layout:Layout}){
+/** The curved bench: a flattened arc of bouclé standing on a brass foot. */
+function CurvedBench({bench}:{bench:Bench}){
+  const seat=useMemo(()=>new T.TorusGeometry(bench.radius,bench.width/2,14,48,2.2),[bench]);
+  const foot=useMemo(()=>new T.TorusGeometry(bench.radius,.1,10,48,2.2),[bench]);
+  useEffect(()=>()=>{seat.dispose();foot.dispose();},[seat,foot]);
+  return <group position={[bench.x,bench.base,bench.z]} rotation={[0,bench.turn,0]}>
+    <group rotation={[-Math.PI/2,0,0]}>
+      <mesh geometry={seat} position={[0,0,bench.seat]} scale={[1,1,.52]} castShadow receiveShadow>
+        <meshStandardMaterial color="#fbf1ea" roughness={.96}/></mesh>
+      <mesh geometry={foot} position={[0,0,.06]} scale={[1,1,.6]} castShadow>
+        <meshStandardMaterial color="#c9a46a" roughness={.34} metalness={.72}
+          envMapIntensity={1.6}/></mesh>
+    </group>
+  </group>;
+}
+
+/**
+ * The sun. A directional light aims at its `target`, and an unset target is
+ * the scene's origin — which is three hundred metres from this room, so the
+ * shadow camera framed empty space and the rotunda cast no shadows at all:
+ * the sun went straight through the arcade and lit the insides of rooms it
+ * should never have reached. The target has to be the room.
+ */
+function Sun({hall}:{hall:Hall}){
+  const aim=useMemo(()=>{
+    const o=new T.Object3D();o.position.set(hall.cx,1.2,hall.cz);return o;
+  },[hall]);
+  const light=useRef<T.DirectionalLight>(null);
+  useEffect(()=>{if(light.current)light.current.target=aim;},[aim]);
+  const reach=hall.radius+6;
+  return <>
+    <primitive object={aim}/>
+    <directionalLight ref={light} position={[hall.cx+16,24,hall.cz+11]}
+      intensity={1.75} color="#fff6ea" castShadow shadow-mapSize={[2048,2048]}
+      shadow-camera-left={-reach} shadow-camera-right={reach}
+      shadow-camera-top={reach} shadow-camera-bottom={-reach}
+      shadow-camera-near={1} shadow-camera-far={70}
+      shadow-normalBias={.04} shadow-bias={-.0004}/>
+  </>;
+}
+
+export function Dreamscape({plan,layout,opening}:{plan:Building;layout:Layout;opening:Opening}){
   const rooms=layout.rooms, hall=plan.hall, doors=portals(rooms);
   const {collection}=useRegistry();
   // What each arch says about itself is read off the exhibition, so hanging a
@@ -563,7 +633,7 @@ export function Dreamscape({plan,layout}:{plan:Building;layout:Layout}){
     [room.id,entranceFacts(layout,collection,room)] as const)),[rooms,layout,collection]);
   const bays=screens(rooms).map((s,i)=>({screen:s,portal:doors.find(p=>p.id===s.id)!,
     entry:entries.get(s.id)??{count:0}, tint:alcove[i%alcove.length]}));
-  const stands=hallPlinths(rooms), walls=windowBays(rooms);
+  const stands=hallPlinths(rooms), walls=windowBays(rooms), bench=hallBench(rooms);
   return <>
     {/* Dawn in a marble room: bright, warm, and almost without shadow, which
         is the opposite of everything a gallery wants and the reason the two
@@ -573,16 +643,14 @@ export function Dreamscape({plan,layout}:{plan:Building;layout:Layout}){
     {/* Dawn, not noon. The first pass lit the stone as brightly as the sky and
         the whole rotunda clipped to one flat pink; the range has to be left
         for the arches to be read by. */}
-    <hemisphereLight args={['#fdeee8','#f6ded7',1.18]}/>
-    <ambientLight intensity={.18} color="#fde8e0"/>
+    <hemisphereLight args={['#fdeee8','#f6ded7',1.42]}/>
+    <ambientLight intensity={.22} color="#fde8e0"/>
     {/* A second, weaker sun from the other side. With one the far half of the
         rotunda was lit only by the floor's bounce and went grey. */}
-    <directionalLight position={[hall.cx-18,20,hall.cz-14]} intensity={.62} color="#f6e4ee"/>
-    <directionalLight position={[hall.cx+16,26,hall.cz+10]} intensity={2.75} color="#fff6ea"
-      castShadow shadow-mapSize={[2048,2048]}
-      shadow-camera-left={-30} shadow-camera-right={30}
-      shadow-camera-top={30} shadow-camera-bottom={-30}
-      shadow-camera-far={90} shadow-normalBias={.03} shadow-bias={-.0004}/>
+    {/* A weak fill from the far side so the shaded half is not dead. It casts
+        nothing, so it needs no target. */}
+    <directionalLight position={[hall.cx-18,20,hall.cz-14]} intensity={.5} color="#f6e4ee"/>
+    <Sun hall={hall}/>
     <Sky hall={hall}/>
     <Floor hall={hall}/>
     <Reflection bays={bays} walls={walls}/>
@@ -591,5 +659,10 @@ export function Dreamscape({plan,layout}:{plan:Building;layout:Layout}){
     {[...bays.map(b=>b.screen as ScreenSpec),...walls].map((b,i)=>
       <Loggia key={'loggia'+i} bay={b}/>)}
     {stands.map((p,i)=><Standing key={p.id} plinth={p} seed={i*1.4}/>)}
+    <CurvedBench bench={bench}/>
+    {/* What the visitor sees first: the collection itself, hanging over the
+        dais in the middle of the room. Clicking a face opens that work. */}
+    <ArtCube works={Object.values(collection)} opening={opening}
+      centre={[hall.cx,hall.base+5.6,hall.cz]}/>
   </>;
 }

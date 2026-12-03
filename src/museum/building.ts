@@ -30,7 +30,13 @@ export const openingRooms:GalleryRoom[]=[
 // of the space, and everything on it is either an arch or a way out of it.
 export const hall={cx:0,cz:-300,base:0};
 /** The chord a screen takes up, and the clear space wanted between two. */
-const screenArc=8.2, screenChord=2*screenArc*Math.sin(.78), apron=7.5;
+// The arcade stands at `hallReach` and the floor stops just past its outer
+// face. Two earlier values were wrong for different reasons: 7.5 m was left
+// from when the hall was a platform with screens standing on it, and put the
+// opening shot's viewpoint outside the ring; 1.8 m still left a lip of
+// polished floor showing through every arch, which at a grazing angle
+// mirrored the sky and burned out the foot of each opening.
+const screenChord=2*8.2*Math.sin(.78), apron=.4;
 /**
  * The ring the entrances stand on. It opens out as categories are added, so
  * two screens never crowd each other however many museums the visitor keeps —
@@ -39,7 +45,7 @@ const screenArc=8.2, screenChord=2*screenArc*Math.sin(.78), apron=7.5;
  */
 export function hallReach(rooms:GalleryRoom[]){
   const n=rooms.length||1, step=2*Math.PI/Math.max(n,5);
-  return Math.max(14,screenChord*1.35/step);
+  return Math.max(18,screenChord*1.55/step);
 }
 export function hallOf(rooms:GalleryRoom[]){
   return {...hall,radius:hallReach(rooms)+apron};
@@ -47,20 +53,33 @@ export function hallOf(rooms:GalleryRoom[]){
 export type Hall=ReturnType<typeof hallOf>;
 /** Where a visit begins: on the platform, looking across it at the entrances. */
 export function hallEntry(rooms:GalleryRoom[]):Vec3{
-  const h=hallOf(rooms);return [h.cx,eyeHeight,h.cz+h.radius*.62];
+  const h=hallOf(rooms);return [h.cx,eyeHeight,h.cz+h.radius*.66];
 }
 /**
- * Which way the visitor faces on arrival: at the first entrance that actually
- * leads somewhere. The fan is centred on the far side of the platform, so
- * looking straight across it lands on whichever category happens to sit in the
- * middle — which, with one built gallery between two placeholders, meant
- * opening the museum on a wall that says NOT YET BUILT. Derived rather than
- * fixed, so it keeps pointing at something real as categories are added.
+ * Which way the visitor faces on arrival: across the dais at the middle of the
+ * room, where the cube hangs, with the arcade standing behind it. That is the
+ * reference's view, and it is why `fan` seats a built gallery in the middle
+ * place — the arch the cube is seen against should lead somewhere.
  */
+/**
+ * Where the opening shot begins: back near the rim and a little higher, so
+ * the first frame holds the whole rotunda — the dais, the cube over it and
+ * the arcade behind — before the camera comes down the axis to standing
+ * height. Same bearing as the standing point, so the move is a straight
+ * approach and never a swing.
+ */
+export function hallOverview(rooms:GalleryRoom[]){
+  const h=hallOf(rooms), [x,,z]=hallEntry(rooms);
+  const here=Math.max(.001,Math.hypot(x-h.cx,z-h.cz));
+  // Back along the same bearing and higher, but never past the arcade: the
+  // shot has to begin inside the room it is showing.
+  const back=Math.min(hallReach(rooms)-2.4,here+5.2)/here;
+  return {at:[h.cx+(x-h.cx)*back,4.2,h.cz+(z-h.cz)*back] as Vec3,
+    yaw:hallFacing(rooms), pitch:-.17};
+}
 export function hallFacing(rooms:GalleryRoom[]):number{
-  const [x,,z]=hallEntry(rooms);
-  const open=portals(rooms).find(p=>p.open);
-  return open?Math.atan2(x-open.x,z-open.z):0;
+  const h=hallOf(rooms), [x,,z]=hallEntry(rooms);
+  return Math.atan2(x-h.cx,z-h.cz);
 }
 export function contains(b:Bounds,x:number,z:number){return x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;}
 
@@ -85,7 +104,16 @@ export type Suite=ReturnType<typeof suites>[number];
 // museum or exhibition takes a place in the ring, not a place in a floor plan.
 function fan(rooms:GalleryRoom[]){
   const n=rooms.length||1, step=2*Math.PI/Math.max(n,5);
-  return rooms.map((room,i)=>({room,angle:Math.PI+(i-(n-1)/2)*step,step}));
+  // Built galleries take the middle places of the fan, which are the ones
+  // facing the visitor across the dais; the ones only listed so far fall to
+  // the sides. Otherwise a museum with one gallery between two placeholders
+  // opens looking straight at a wall marked NOT YET BUILT.
+  const middle=[...Array(n).keys()]
+    .sort((a,b)=>Math.abs(a-(n-1)/2)-Math.abs(b-(n-1)/2));
+  const seated:GalleryRoom[]=[];
+  [...rooms.filter(r=>!r.placeholder),...rooms.filter(r=>r.placeholder)]
+    .forEach((room,k)=>{seated[middle[k]]=room;});
+  return seated.map((room,i)=>({room,angle:Math.PI+(i-(n-1)/2)*step,step}));
 }
 // The arcade. Each museum or exhibition is one bay of it: a round-arched
 // opening between two piers, with a spandrel and a clerestory window above.
@@ -95,25 +123,30 @@ function fan(rooms:GalleryRoom[]){
 // whole building inside their view: at the arrival point the far arch is about
 // 22 m off, and a 56° lens reaches roughly 13.5 m up at that distance. An
 // earlier, taller order put the second storey entirely above the frame.
-export const portalWidth=4.2, portalHeight=4.4, screenHeight=9.6;
+export const portalWidth=5.4, portalHeight=5.2, screenHeight=9.6;
 export const archRise=portalWidth/2;
 
 // Curved screens standing on the platform, one per museum or exhibition. The
 // concave face looks back at the visitor, and the one that leads somewhere has
 // a doorway cut through its middle.
 export type Screen=ScreenSpec&{id:string;name:string;floor:Floor;open:boolean;blurb?:string};
+/**
+ * Each bay is a segment of the rotunda's own wall: its arc is struck from the
+ * centre of the hall and spans exactly one place in the ring, so the bays
+ * tile the circle and the room is closed. They used to be free-standing
+ * curved screens of a tighter radius, left from when the hall was a platform
+ * — five of them covered two fifths of the circumference and the other three
+ * fifths were open sky, which is why the room read as haze however it was lit.
+ */
 export function screens(rooms:GalleryRoom[]):Screen[]{
   const h=hallOf(rooms), reach=hallReach(rooms);
-  return fan(rooms).map(({room,angle,step})=>{
-    // Wide enough to stand in front of, never wide enough to touch its neighbour.
-    const chord=Math.min(screenChord,step*reach*.78);
-    return {id:room.id,name:room.name,floor:room.floor,blurb:room.blurb,
-      open:!room.placeholder,
-      x:h.cx+Math.sin(angle)*reach, z:h.cz+Math.cos(angle)*reach, base:h.base,
-      facing:angle+Math.PI, radius:screenArc,
-      span:2*Math.asin(Math.min(.96,chord/(2*screenArc))),
-      height:screenHeight, thickness:.56};
-  });
+  return fan(rooms).map(({room,angle,step})=>({
+    id:room.id,name:room.name,floor:room.floor,blurb:room.blurb,
+    open:!room.placeholder,
+    x:h.cx+Math.sin(angle)*reach, z:h.cz+Math.cos(angle)*reach, base:h.base,
+    facing:angle+Math.PI, radius:reach, span:step,
+    height:screenHeight, thickness:.56,
+  }));
 }
 
 /**
@@ -126,12 +159,10 @@ export function screens(rooms:GalleryRoom[]):Screen[]{
 export function windowBays(rooms:GalleryRoom[]):ScreenSpec[]{
   const h=hallOf(rooms), reach=hallReach(rooms);
   const n=rooms.length||1, slots=Math.max(n,5), step=2*Math.PI/slots;
-  const chord=Math.min(screenChord,step*reach*.78);
   return Array.from({length:slots-n},(_,k)=>{
     const angle=Math.PI+(n+k-(n-1)/2)*step;
     return {x:h.cx+Math.sin(angle)*reach, z:h.cz+Math.cos(angle)*reach, base:h.base,
-      facing:angle+Math.PI, radius:screenArc,
-      span:2*Math.asin(Math.min(.96,chord/(2*screenArc))),
+      facing:angle+Math.PI, radius:reach, span:step,
       height:screenHeight, thickness:.56};
   });
 }
@@ -210,6 +241,22 @@ export function hallPlinths(rooms:GalleryRoom[]){
 }
 export type Plinth=ReturnType<typeof hallPlinths>[number];
 
+/**
+ * The curved bench. One piece of furniture, off to the right of the arrival
+ * view as it is in the reference, far enough from the dais to leave the walk
+ * to the arches clear. Listed here so the block you bump into is the one you
+ * can see.
+ */
+export function hallBench(rooms:GalleryRoom[]){
+  const h=hallOf(rooms), reach=h.radius;
+  // Well to the right of the arrival axis and most of the way out: nearer in,
+  // it stood directly under the camera on the opening shot.
+  const angle=.94;
+  return {x:h.cx+Math.sin(angle)*reach*.6, z:h.cz+Math.cos(angle)*reach*.6,
+    base:h.base, radius:2.4, turn:angle+Math.PI*.5, seat:.44, width:1.05};
+}
+export type Bench=ReturnType<typeof hallBench>;
+
 export function box(x:number,y:number,z:number,w:number,h:number,d:number):BoxSpec{
   return {center:[x,y,z],size:[w,h,d]};
 }
@@ -246,6 +293,9 @@ export function museumPlan(rooms:GalleryRoom[]){
   })];
   const stands=hallPlinths(rooms).map(p=>
     box(p.x,p.base+p.height/2,p.z,p.radius*1.8,p.height,p.radius*1.8));
+  const seat=hallBench(rooms);
+  stands.push(box(seat.x,seat.base+seat.seat/2,seat.z,
+    seat.radius*1.5,seat.seat,seat.radius*1.5));
   const obstacles=[...[...walls,...pedestals,...stands].map(b=>({
     ...footprint(b),bottom:b.center[1]-b.size[1]/2,top:b.center[1]+b.size[1]/2,
   })),...screenBoxes];

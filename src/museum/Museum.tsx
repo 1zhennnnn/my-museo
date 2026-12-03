@@ -56,8 +56,11 @@ function Floorplan({pose,layout,collection,here}:{pose:Pose;layout:Layout;collec
     {marker}
   </svg>;
 }
-export default function Museum({layout,collection,startInside=false}:{
+export default function Museum({layout,collection,startInside=false,intro=false}:{
   layout:Layout; collection:Catalog; startInside?:boolean;
+  /** Play the opening shot. The hall is the front door, so this is the first
+      thing a visit sees; coming back from a gallery it does not run again. */
+  intro?:boolean;
 }){
   const slots=useMemo(()=>getSlots(layout.rooms),[layout.rooms]);
   const tour=layout.tour;
@@ -67,6 +70,11 @@ export default function Museum({layout,collection,startInside=false}:{
   const [ready,setReady]=useState(false),[error,setError]=useState(false),[atEntrance,setAtEntrance]=useState(false);
   const [fullscreen,setFullscreen]=useState(false),[screenNote,setScreenNote]=useState(''),[reset,setReset]=useState(0);
   const [fromCatalog,setFromCatalog]=useState(false);
+  // The opening owns the screen until it hands over: no chrome, no walking,
+  // and one way out of it.
+  const [live,setLive]=useState(!intro);
+  const [skip,setSkip]=useState(0);
+  const opened=useCallback(()=>setLive(true),[]);
   // A work opens in the floating focus space; everything else is a sheet.
   const work=panel&&panel in collection?collection[panel as WorkId]:null;
   const sheet=panel&&!work?panel:null;
@@ -83,6 +91,7 @@ export default function Museum({layout,collection,startInside=false}:{
     });
   },[collection,layout]);
   const currentRoom=suites(layout.rooms).find(g=>contains(g,pose.x,pose.z));
+  const inHall=!currentRoom;
   const location=currentRoom?.name??'幻境大廳';
   const [jump,setJump]=useState<Jump|null>(null);
   // Travelling is a fade, not a cut: the visitor is told where they are going
@@ -198,7 +207,8 @@ export default function Museum({layout,collection,startInside=false}:{
     window.addEventListener('keydown',open);
     return ()=>window.removeEventListener('keydown',open);
   },[nearWork,panel,atEntrance,inspect]);
-  return <div className={'app immersive '+(entered?'visiting':'arrival')+(work?' in-focus':'')}>
+  return <div className={'app immersive '+(entered?'visiting':'arrival')
+    +(work?' in-focus':'')+(inHall?' hall':'')+(live?'':' opening')}>
     <header><div className="header-inner">
       <div className="brand"><span className="brand-mark"><Icon name="museum" size={26}/></span><span>My Museo</span></div>
       <nav aria-label="展覽導覽">
@@ -218,13 +228,16 @@ export default function Museum({layout,collection,startInside=false}:{
       </section>
       <div className="viewer-frame" ref={frame}>
         <div className="scene" onPointerDown={()=>setEntered(true)}>
-          <SceneBoundary onError={()=>setError(true)}><Viewer collection={collection} paused={!!panel||atEntrance||!!transit} layout={layout} station={station===null?null:tour[station]} reset={reset} pad={pad} onWork={inspect} onPose={reportPose} onReady={onReady} jump={jump} onPortal={enterPortal}/></SceneBoundary>
+          <SceneBoundary onError={()=>setError(true)}><Viewer collection={collection} paused={!live||!!panel||atEntrance||!!transit} layout={layout} station={station===null?null:tour[station]} reset={reset} pad={pad} onWork={inspect} onPose={reportPose} onReady={onReady} jump={jump} onPortal={enterPortal} intro={intro} skip={skip} onOpened={opened}/></SceneBoundary>
         </div>
         <div className="scene-tag"><i/>{station===null?'自由漫遊':'依序導覽'} · {location}</div>
         
         {!entered&&ready&&!atEntrance&&<button className="enter-gallery" onClick={()=>setEntered(true)}><Icon name="walk" size={19}/>走進展廳</button>}
         {(!ready||error)&&<div className="scene-loading">{error?'此裝置無法載入 3D 展廳，可開啟展品目錄。':'正在開啟 3D 展廳…'}</div>}
-        {ready&&!atEntrance&&<>
+        {!live&&ready&&<button className="skip-opening" onClick={()=>setSkip(n=>n+1)}>略過開場動畫</button>}
+        {/* The hall says one thing, where the reference says it. */}
+        {live&&inHall&&ready&&!atEntrance&&!panel&&<p className="hall-caption"><i/>選擇展間<i/></p>}
+        {ready&&!atEntrance&&live&&<>
           <button className="scene-button map-button" onClick={()=>setPanel('map')}><div className="mini-plan" aria-hidden="true"><Floorplan pose={pose} layout={layout} here={currentRoom} collection={collection}/></div><span><Icon name="map" size={15}/>全館平面圖</span></button>
           <div className="scene-tools"><button className="scene-button" aria-label="離開展廳" title="離開展廳" onClick={()=>setPanel('exit')}><Icon name="exit" size={17}/></button>
             <button className="scene-button" aria-label={fullscreen?'退出全螢幕':'全螢幕'} title="全螢幕" onClick={toggleFull}><Icon name="expand" size={17}/></button></div>
@@ -240,7 +253,7 @@ export default function Museum({layout,collection,startInside=false}:{
         {atEntrance&&<div className="entry-screen"><Icon name="museum" size={34}/><h2>展廳入口</h2><button className="tour-start" onClick={()=>{setEntered(true);setReset(x=>x+1);setAtEntrance(false);}}>進入展廳</button></div>}
         {/* The standing list of galleries: always on screen, never buried in a
             dialog, and derived from the rooms so a new one simply appears. */}
-        {ready&&!atEntrance&&<nav className="gallery-rail" aria-label="展間列表">
+        {ready&&!atEntrance&&live&&!inHall&&<nav className="gallery-rail" aria-label="展間列表">
           {stops.map(d=>{const info=facts.get(d.id);return <button key={d.id} onClick={()=>travel(d)}
             disabled={d.ready===false} title={d.ready===false?'尚未建置':d.blurb}
             aria-current={d.name===location?'true':undefined}>
@@ -249,7 +262,7 @@ export default function Museum({layout,collection,startInside=false}:{
               <small>{d.ready===false?'尚未建置':info?info.count+' 件展品':'所有入口'}</small></span>
           </button>;})}
         </nav>}
-        {ready&&!atEntrance&&station===null&&!currentRoom&&<div className={'proximity entrance'+(nearEntrance&&!panel?' shown':'')} aria-live="polite">
+        {ready&&!atEntrance&&live&&station===null&&!currentRoom&&<div className={'proximity entrance'+(nearEntrance&&!panel?' shown':'')} aria-live="polite">
           {nearEntrance&&<>
             {facts.get(nearEntrance.id)?.cover&&<img src={facts.get(nearEntrance.id)!.cover} alt=""/>}
             <span><strong>{nearEntrance.name}</strong>
@@ -259,7 +272,7 @@ export default function Museum({layout,collection,startInside=false}:{
               : <em>尚未建置</em>}
           </>}
         </div>}
-        {ready&&!atEntrance&&station===null&&<div className={'proximity'+(nearItem&&!panel?' shown':'')} aria-live="polite">
+        {ready&&!atEntrance&&live&&station===null&&<div className={'proximity'+(nearItem&&!panel?' shown':'')} aria-live="polite">
           {nearItem&&<><strong>{nearItem.title}</strong><small>{nearItem.artist} · {nearItem.date}</small>
           <button className="tour-start" onClick={()=>inspect(nearItem.id)}>查看作品 <kbd>Enter</kbd></button></>}
         </div>}
