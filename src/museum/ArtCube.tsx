@@ -32,7 +32,7 @@ const up=(v:Square):Vec3=>[v[0],-v[1],v[2]];
 interface Cell {key:string; home:Square; at:Vec3; from:Vec3; work:string|null;
   tiles:(T.Texture|null)[]}
 
-export function ArtCube({works,size=3,centre,opening}:{
+export function ArtCube({works,size=2.5,centre,opening}:{
   works:Work[]; size?:number; centre:Vec3;
   /** The shared opening clock; its `cube` runs 0 to 1 as the pieces gather. */
   opening:Opening;

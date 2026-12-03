@@ -35,6 +35,17 @@ export function arcPoints(s: ScreenSpec, count: number, from = 0, to = 1): ArcPo
   });
 }
 
+/**
+ * How many facets an arc deserves. A bay used to be twenty-two metres wide
+ * and was drawn with a fixed count whatever its size; now that every bay is
+ * the same modest width, the count follows the arc instead — a short wall
+ * needs few boxes, and a fixed twenty-four on each of fourteen bays would
+ * cost more than the five huge ones it replaced.
+ */
+export function facets(s:ScreenSpec,every=1.3,from=0,to=1){
+  return Math.max(3,Math.round(s.radius*s.span*Math.abs(to-from)/every));
+}
+
 /** One box per facet, over the whole arc or one sub-range of it. */
 export function screenSegments(s: ScreenSpec, facets: number, from = 0, to = 1): (BoxSpec & {yaw: number})[] {
   const points = arcPoints(s, facets + 1, from, to);

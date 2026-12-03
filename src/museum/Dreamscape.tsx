@@ -9,8 +9,8 @@ import {useEffect,useMemo,useRef} from 'react';
 import {useLoader} from '@react-three/fiber';
 import * as T from 'three';
 import type {Vec3} from './collection';
-import {archRise,hallBench,hallPlinths,portalHeight,portalWidth,portals,screens,windowBays,type Bench,type Building,type Hall,type Plinth,type Portal,type Screen} from './building';
-import {openingHalf,screenFace,screenSegments,type ScreenSpec} from './screen';
+import {archRise,daisRadius,fillerKind,hallBench,hallPlinths,portalHeight,portalWidth,portals,screens,windowBays,type Bench,type Building,type Hall,type Plinth,type Portal,type Screen} from './building';
+import {facets,openingHalf,screenFace,screenSegments,type ScreenSpec} from './screen';
 import {useRegistry} from './Registry';
 import {entranceFacts,type Layout} from './exhibition';
 import {sharedSurface,sharedTexture,stoneGrain,type Surface} from './surfaces';
@@ -141,7 +141,7 @@ function Floor({hall}:{hall:Hall}){
         walk test allows, so it can be walked straight onto and needs no
         collision of its own. */}
     <mesh position={[0,.08,0]} receiveShadow castShadow>
-      <cylinderGeometry args={[4.3,4.42,.16,sides]}/>
+      <cylinderGeometry args={[daisRadius,daisRadius+.12,.16,sides]}/>
       {/* Matte, unlike the floor around it. Polished, the sun burned a hole
           of pure white into the middle of it, right where the cube hangs. */}
       <meshStandardMaterial map={stone.map} color="#f6e4e6" normalMap={stone.normalMap}
@@ -149,12 +149,12 @@ function Floor({hall}:{hall:Hall}){
         envMapIntensity={.7}/>
     </mesh>
     <mesh position={[0,.166,0]} rotation={[-Math.PI/2,0,0]} renderOrder={3} raycast={()=>null}>
-      <ringGeometry args={[4.0,4.12,sides]}/>
+      <ringGeometry args={[daisRadius-.3,daisRadius-.18,sides]}/>
       <meshBasicMaterial color="#e0b4c2" transparent opacity={.55}/>
     </mesh>
     {/* The ring scribed in the floor around it, as in the reference. */}
     <mesh position={[0,.012,0]} rotation={[-Math.PI/2,0,0]} renderOrder={3} raycast={()=>null}>
-      <ringGeometry args={[7.0,7.1,sides]}/>
+      <ringGeometry args={[daisRadius*1.63,daisRadius*1.63+.1,sides]}/>
       <meshBasicMaterial color="#d7a9b9" transparent opacity={.45}/>
     </mesh>
   </group>;
@@ -211,8 +211,8 @@ function Loggia({bay}:{bay:ScreenSpec}){
   const base=bay.base+bay.height+.15;
   const stone=texture('plaster-flat',plaster,256,2), glass=useGlass();
   const rail=useIridescence();
-  const posts=useMemo(()=>screenSegments(bay,24),[bay]);
-  const back=useMemo(()=>screenSegments(bay,22),[bay]);
+  const posts=useMemo(()=>screenSegments(bay,facets(bay,.9)),[bay]);
+  const back=useMemo(()=>screenSegments(bay,facets(bay)),[bay]);
   const pair=useMemo(()=>[.28,.72].map(f=>screenFace(bay,f)),[bay]);
   const half=.86, spring=1.55;
   const open=useMemo(()=>new T.ShapeGeometry(archShape(half,spring),28),[]);
@@ -279,11 +279,12 @@ function Bay({screen,portal,entry,tint}:{screen:Screen;portal:Portal;entry:Entry
   const openHalf=portal.width/2, spring=portal.height, archTop=spring+archRise;
   const {solid,header}=useMemo(()=>({
     solid:screen.open
-      ? [...screenSegments(screen,10,0,.5-half),...screenSegments(screen,10,.5+half,1)]
-      : screenSegments(screen,22),
-    header:screen.open?screenSegments(screen,3,.5-half,.5+half):[],
+      ? [...screenSegments(screen,facets(screen,1.3,0,.5-half),0,.5-half),
+         ...screenSegments(screen,facets(screen,1.3,.5+half,1),.5+half,1)]
+      : screenSegments(screen,facets(screen)),
+    header:screen.open?screenSegments(screen,facets(screen,1.6,.5-half,.5+half),.5-half,.5+half):[],
   }),[screen,half]);
-  const cap=useMemo(()=>screenSegments(screen,24),[screen]);
+  const cap=useMemo(()=>screenSegments(screen,facets(screen,.9)),[screen]);
   // A flat plate on a curved wall stands off the arc by its own sagitta, or
   // its ends sink into the stone.
   const sagitta=(width:number)=>Math.max(0,screen.radius-Math.sqrt(Math.max(0,screen.radius**2-width*width/4)));
@@ -371,12 +372,63 @@ function Bay({screen,portal,entry,tint}:{screen:Screen;portal:Portal;entry:Entry
 }
 
 /**
+ * A bay of the arcade with nothing behind it, carrying an arched niche rather
+ * than a window. Most of the ring is these: a continuous run of arches is
+ * what the reference's rotunda is, and filling every spare place with glass
+ * turned the room into a ring of windows with three doors in it.
+ */
+function BlindBay({bay}:{bay:ScreenSpec}){
+  const stone=texture('plaster-flat',plaster,256,2);
+  const wall=useMemo(()=>screenSegments(bay,facets(bay)),[bay]);
+  const cap=useMemo(()=>screenSegments(bay,facets(bay,.9)),[bay]);
+  const half=portalWidth/2, spring=portalHeight, inward=bay.facing;
+  const nx=Math.sin(inward), nz=Math.cos(inward);
+  const niche=useMemo(()=>new T.ShapeGeometry(archShape(half,spring),30),[half,spring]);
+  const band=useMemo(()=>{
+    const outer=archShape(half+.3,spring);
+    outer.holes.push(new T.Path(archShape(half,spring).getPoints(44)));
+    return new T.ExtrudeGeometry(outer,{depth:.3,bevelEnabled:false});
+  },[half,spring]);
+  useEffect(()=>()=>{niche.dispose();band.dispose();},[niche,band]);
+  const mid=useMemo(()=>screenSegments(bay,1)[0],[bay]);
+  const stand=Math.max(0,bay.radius-Math.sqrt(Math.max(0,bay.radius**2-(half+.3)**2)))+.3;
+  return <group>
+    {wall.map((f,i)=><mesh key={i} position={f.center} rotation={[0,f.yaw,0]} receiveShadow castShadow>
+      <boxGeometry args={f.size}/>
+      <meshStandardMaterial map={stone} color={stoneColor} roughness={.88}/></mesh>)}
+    <group position={[mid.center[0]+nx*stand,bay.base,mid.center[2]+nz*stand]} rotation={[0,inward,0]}>
+      {/* Set back, so the arch is a depth in the wall and not a drawing. */}
+      <mesh geometry={niche} position={[0,0,-1.1]} raycast={()=>null} receiveShadow>
+        <meshStandardMaterial color="#e3d0ce" roughness={.96}/></mesh>
+      <mesh geometry={band} position={[0,0,-.12]} castShadow>
+        <meshStandardMaterial color={trimColor} roughness={.64}/></mesh>
+      <pointLight position={[0,spring*.78,-.8]} intensity={6} distance={4.6}
+        decay={1.8} color="#f4e4e2"/>
+    </group>
+    {cap.map((f,i)=><group key={'t'+i}>
+      <mesh position={[f.center[0],bay.base+.3,f.center[2]]} rotation={[0,f.yaw,0]} receiveShadow>
+        <boxGeometry args={[f.size[0]+.2,.6,f.size[2]]}/>
+        <meshStandardMaterial color="#f6e6e1" roughness={.8}/></mesh>
+      <mesh position={[f.center[0],bay.base+portalHeight+.34,f.center[2]]} rotation={[0,f.yaw,0]} castShadow>
+        <boxGeometry args={[f.size[0]+.14,.17,f.size[2]]}/>
+        <meshStandardMaterial color={trimColor} roughness={.62}/></mesh>
+      <mesh position={[f.center[0],bay.base+bay.height-.3,f.center[2]]} rotation={[0,f.yaw,0]} castShadow>
+        <boxGeometry args={[f.size[0]+.26,.34,f.size[2]]}/>
+        <meshStandardMaterial color={trimColor} roughness={.66}/></mesh>
+      <mesh position={[f.center[0],bay.base+bay.height,f.center[2]]} rotation={[0,f.yaw,0]}>
+        <boxGeometry args={[f.size[0]+.44,.3,f.size[2]]}/>
+        <meshStandardMaterial color="#fdf5ef" roughness={.6}/></mesh>
+    </group>)}
+  </group>;
+}
+
+/**
  * A bay of the arcade with no gallery behind it: solid wall carrying one tall
  * arched window, which is what encloses the rotunda and lets the sky in.
  */
 function WindowBay({bay}:{bay:ScreenSpec}){
   const stone=texture('plaster-flat',plaster,256,2), glass=useGlass();
-  const wall=useMemo(()=>screenSegments(bay,22),[bay]);
+  const wall=useMemo(()=>screenSegments(bay,facets(bay)),[bay]);
   const half=1.18, spring=portalHeight-.1, inward=bay.facing;
   const nx=Math.sin(inward), nz=Math.cos(inward);
   const light=useMemo(()=>new T.ShapeGeometry(archShape(half,spring),36),[spring]);
@@ -388,7 +440,7 @@ function WindowBay({bay}:{bay:ScreenSpec}){
   useEffect(()=>()=>{light.dispose();reveal.dispose();},[light,reveal]);
   const stand=Math.max(0,bay.radius-Math.sqrt(Math.max(0,bay.radius**2-(half+.4)**2)))+.3;
   const mid=useMemo(()=>screenSegments(bay,1)[0],[bay]);
-  const cap=useMemo(()=>screenSegments(bay,24),[bay]);
+  const cap=useMemo(()=>screenSegments(bay,facets(bay,.9)),[bay]);
   return <group>
     {wall.map((f,i)=><mesh key={i} position={f.center} rotation={[0,f.yaw,0]} receiveShadow castShadow>
       <boxGeometry args={f.size}/>
@@ -635,7 +687,9 @@ export function Dreamscape({plan,layout,opening}:{plan:Building;layout:Layout;op
     <Sun hall={hall}/>
     <Sky hall={hall}/>
     <Floor hall={hall}/>
-    {walls.map((w,i)=><WindowBay key={'win'+i} bay={w}/>)}
+    {walls.map((w,i)=>fillerKind(i)==='window'
+      ? <WindowBay key={'fill'+i} bay={w}/>
+      : <BlindBay key={'fill'+i} bay={w}/>)}
     {bays.map(b=><Bay key={b.screen.id} {...b}/>)}
     {[...bays.map(b=>b.screen as ScreenSpec),...walls].map((b,i)=>
       <Loggia key={'loggia'+i} bay={b}/>)}
@@ -643,8 +697,10 @@ export function Dreamscape({plan,layout,opening}:{plan:Building;layout:Layout;op
     {/* Wisteria over the cornice of the two bays furthest to either side of
         the arrival view, which is where the reference hangs it: framing what
         you are looking at, not behind it and not behind you. */}
-    {[...bays].sort((a,b)=>Math.abs(b.screen.x-hall.cx)-Math.abs(a.screen.x-hall.cx))
-      .slice(0,2).map((b,i)=><Wisteria key={'vine'+b.screen.id} seed={7+i*5}
+    {[...walls].sort((a,b)=>Math.abs(Math.abs(b.facing)-Math.PI*.5)
+        -Math.abs(Math.abs(a.facing)-Math.PI*.5))
+      .slice(0,2).map((w,i)=>({screen:w}))
+      .map((b,i)=><Wisteria key={'vine'+i} seed={7+i*5}
       width={6} drop={4.2} strands={22}
       at={[b.screen.x+Math.sin(b.screen.facing)*1.2,
            b.screen.base+b.screen.height+.5,
@@ -653,6 +709,6 @@ export function Dreamscape({plan,layout,opening}:{plan:Building;layout:Layout;op
     {/* What the visitor sees first: the collection itself, hanging over the
         dais in the middle of the room. Clicking a face opens that work. */}
     <ArtCube works={Object.values(collection)} opening={opening}
-      centre={[hall.cx,hall.base+5.6,hall.cz]}/>
+      centre={[hall.cx,hall.base+4.95,hall.cz]}/>
   </>;
 }

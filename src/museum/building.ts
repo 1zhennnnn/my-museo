@@ -1,6 +1,6 @@
 import {footprint,eyeHeight,type Bounds,type BoxSpec} from './room.ts';
 import type { Vec3 } from './collection.ts';
-import {openingHalf,screenFootprints,type ScreenSpec} from './screen.ts';
+import {facets,openingHalf,screenFootprints,type ScreenSpec} from './screen.ts';
 
 export type Floor = 1|2;
 // A gallery presents one museum, or one exhibition within it — the division
@@ -36,16 +36,43 @@ export const hall={cx:0,cz:-300,base:0};
 // opening shot's viewpoint outside the ring; 1.8 m still left a lip of
 // polished floor showing through every arch, which at a grazing angle
 // mirrored the sky and burned out the foot of each opening.
-const screenChord=2*8.2*Math.sin(.78), apron=.4;
+/**
+ * One bay of the arcade, in metres of wall. Fixed, so that every bay is the
+ * same object: that is what lets a single piece of stonework be modelled
+ * once and repeated, and what makes the reference's row of narrow arches
+ * possible at all. The radius follows from how many bays there are.
+ *
+ * It used to be the other way round — a fixed radius with the circle divided
+ * by the number of galleries — which at five galleries made each bay twenty-
+ * two metres wide. That is not an arcade, it is five walls.
+ */
+const bayWidth=8.6, apron=.4;
+/** The disc inlaid in the middle of the floor, which the cube hangs over. */
+export const daisRadius=4.3;
+
+/**
+ * How many places the ring is divided into. Galleries take the first ones and
+ * windows fill the rest, so every bay is the same width and they tile the
+ * circle exactly. This was computed separately in three places; if the three
+ * ever disagreed the bays would stop meeting, so there is one of it now.
+ */
+export function ringPlaces(rooms:GalleryRoom[]){
+  const used=rooms.length||1;
+  // Eleven is the smallest ring that still reads as a rotunda at this bay
+  // width. Fourteen was tried and made the room forty metres across: the far
+  // wall ended up thirty-five metres from the visitor and every arch on it
+  // was a postage stamp.
+  const places=Math.max(used,11);
+  return {used,places,step:2*Math.PI/places};
+}
 /**
  * The ring the entrances stand on. It opens out as categories are added, so
- * two screens never crowd each other however many museums the visitor keeps —
- * and the platform is always that ring plus an apron of open floor, which is
- * what lets the edge of the stone be seen against the mist.
+ * two bays never crowd each other however many museums the visitor keeps —
+ * and the floor is that ring plus a short skirt.
  */
 export function hallReach(rooms:GalleryRoom[]){
-  const n=rooms.length||1, step=2*Math.PI/Math.max(n,5);
-  return Math.max(18,screenChord*1.55/step);
+  const {step}=ringPlaces(rooms);
+  return bayWidth/step;
 }
 export function hallOf(rooms:GalleryRoom[]){
   return {...hall,radius:hallReach(rooms)+apron};
@@ -53,7 +80,7 @@ export function hallOf(rooms:GalleryRoom[]){
 export type Hall=ReturnType<typeof hallOf>;
 /** Where a visit begins: on the platform, looking across it at the entrances. */
 export function hallEntry(rooms:GalleryRoom[]):Vec3{
-  const h=hallOf(rooms);return [h.cx,eyeHeight,h.cz+h.radius*.66];
+  const h=hallOf(rooms);return [h.cx,eyeHeight,h.cz+h.radius*.68];
 }
 /**
  * Which way the visitor faces on arrival: across the dais at the middle of the
@@ -103,7 +130,7 @@ export type Suite=ReturnType<typeof suites>[number];
 // ring as categories are added — which is the whole point of the hub: a new
 // museum or exhibition takes a place in the ring, not a place in a floor plan.
 function fan(rooms:GalleryRoom[]){
-  const n=rooms.length||1, step=2*Math.PI/Math.max(n,5);
+  const {used:n,step}=ringPlaces(rooms);
   // Built galleries take the middle places of the fan, which are the ones
   // facing the visitor across the dais; the ones only listed so far fall to
   // the sides. Otherwise a museum with one gallery between two placeholders
@@ -123,7 +150,7 @@ function fan(rooms:GalleryRoom[]){
 // whole building inside their view: at the arrival point the far arch is about
 // 22 m off, and a 56° lens reaches roughly 13.5 m up at that distance. An
 // earlier, taller order put the second storey entirely above the frame.
-export const portalWidth=5.4, portalHeight=5.2, screenHeight=9.6;
+export const portalWidth=4.8, portalHeight=5.0, screenHeight=9.4;
 export const archRise=portalWidth/2;
 
 // Curved screens standing on the platform, one per museum or exhibition. The
@@ -150,15 +177,18 @@ export function screens(rooms:GalleryRoom[]):Screen[]{
 }
 
 /**
- * The rest of the ring. The fan lays the galleries out over `max(n,5)` places
- * and uses the first n of them; the places left over are not gaps in the open
- * air but bays of the same arcade, carrying a tall window instead of a door.
- * Without them the rotunda was three walls standing apart in mist, which is
- * why it read as haze rather than as a room.
+ * The rest of the ring. Galleries take the first places; the ones left over
+ * are bays of the same arcade. Most are blind — a continuous run of arches
+ * is what the reference's rotunda is — and every third carries a tall window
+ * instead, which is where the light comes from. Filling them all with glass
+ * turned the room into a ring of windows with three doors in it.
  */
+export function fillerKind(index:number):'window'|'blind'{
+  return index%3===1?'window':'blind';
+}
 export function windowBays(rooms:GalleryRoom[]):ScreenSpec[]{
   const h=hallOf(rooms), reach=hallReach(rooms);
-  const n=rooms.length||1, slots=Math.max(n,5), step=2*Math.PI/slots;
+  const {used:n,places:slots,step}=ringPlaces(rooms);
   return Array.from({length:slots-n},(_,k)=>{
     const angle=Math.PI+(n+k-(n-1)/2)*step;
     return {x:h.cx+Math.sin(angle)*reach, z:h.cz+Math.cos(angle)*reach, base:h.base,
@@ -245,10 +275,24 @@ function arrivalFrame(rooms:GalleryRoom[]){
   const ahead={x:dx/span,z:dz/span};
   // Right-hand perpendicular, in the same handedness as the slot normals.
   const aside={x:-ahead.z,z:ahead.x};
-  return {h,ex,ez,ahead,aside,
-    at:(forward:number,side:number)=>({
-      x:ex+ahead.x*forward+aside.x*side,
-      z:ez+ahead.z*forward+aside.z*side})};
+  /**
+   * Nothing stands on the dais. Rather than hand-tune a distance that breaks
+   * the next time the rotunda changes size — which it did, twice, and the
+   * plan's own test caught both — a spot that lands too near the middle is
+   * pushed straight out until it clears. The bearing barely moves; the
+   * constraint is guaranteed.
+   */
+  const clear=(x:number,z:number,bulk:number)=>{
+    const dx=x-h.cx, dz=z-h.cz, out=Math.hypot(dx,dz);
+    const least=daisRadius+bulk+.4;
+    if(out>=least||out<1e-6)return {x,z};
+    const push=least/out;
+    return {x:h.cx+dx*push,z:h.cz+dz*push};
+  };
+  return {h,ex,ez,ahead,aside,clear,
+    at:(forward:number,side:number,bulk=0)=>clear(
+      ex+ahead.x*forward+aside.x*side,
+      ez+ahead.z*forward+aside.z*side,bulk)};
 }
 
 export function hallPlinths(rooms:GalleryRoom[]){
@@ -265,7 +309,7 @@ export function hallPlinths(rooms:GalleryRoom[]){
     [.82,-.28,1.18,.60],   // far, left of centre — clear of both the near one and the dais
   ];
   return places.map(([forward,side,height,radius],i)=>{
-    const spot=at(forward*reach,side*reach);
+    const spot=at(forward*reach,side*reach,radius);
     return {id:'plinth-'+i,x:spot.x,z:spot.z,base:h.base,radius,height,
       turn:Math.atan2(h.cx-spot.x,h.cz-spot.z)+(i-1)*.4};
   });
@@ -284,10 +328,11 @@ export function hallBench(rooms:GalleryRoom[]){
   // Middle distance on the right, inside the frame. Placed by a fixed bearing
   // from the hall's centre it sat at 58° off the view axis — well outside a
   // 40° frame edge — which is why it was never once in shot.
-  // Far enough off the view axis to clear the dais: anything near the axis
-  // at this distance is standing on it. (dais 4.3 + bench 2.4 + margin.)
-  const spot=at(reach*.41,reach*.29);
-  return {x:spot.x,z:spot.z,base:h.base,radius:2.4,
+  // Beyond the dais, not beside it. Nearer in, a two-metre arc of bench
+  // overlaps the disc the cube hangs over — which it did, and which the
+  // plan's own test caught the moment the rotunda was made smaller.
+  const spot=at(reach*.80,reach*.42,2.1);
+  return {x:spot.x,z:spot.z,base:h.base,radius:2.1,
     turn:Math.atan2(h.cx-spot.x,h.cz-spot.z)+2.3,seat:.44,width:1.05};
 }
 export type Bench=ReturnType<typeof hallBench>;
@@ -320,11 +365,12 @@ export function museumPlan(rooms:GalleryRoom[]){
   // A screen collides over the arc it is drawn over, and the doorway is left
   // out of both. The header above the doorway is above a standing head, so it
   // never enters the walk test.
-  const screenBoxes=[...windowBays(rooms).flatMap(s=>screenFootprints(s,24)),
+  const screenBoxes=[...windowBays(rooms).flatMap(s=>screenFootprints(s,facets(s,.8))),
     ...screens(rooms).flatMap(s=>{
-    if(!s.open)return screenFootprints(s,24);
+    if(!s.open)return screenFootprints(s,facets(s,.8));
     const half=openingHalf(s,portalWidth);
-    return [...screenFootprints(s,14,0,.5-half),...screenFootprints(s,14,.5+half,1)];
+    return [...screenFootprints(s,facets(s,.8,0,.5-half),0,.5-half),
+      ...screenFootprints(s,facets(s,.8,.5+half,1),.5+half,1)];
   })];
   const stands=hallPlinths(rooms).map(p=>
     box(p.x,p.base+p.height/2,p.z,p.radius*1.8,p.height,p.radius*1.8));
