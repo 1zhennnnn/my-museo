@@ -1,13 +1,13 @@
 'use client';
-// The air on the front door. Three layers, all of them CSS: the landing is the
-// one page that deliberately never touches WebGL, so nothing here may cost a
-// canvas. What it is standing in for is the hall behind the door — cold light
-// moving through the dark, drifting motes, and pieces of the visitor's own
-// collection adrift out of focus.
+// The room on the front door. Three layers, all of them CSS: the landing is
+// the one page that deliberately never mounts a canvas, so nothing here may
+// cost WebGL. What it stands in for is the rotunda behind the door — a dawn
+// sky, an arcade, a floor that holds it all upside down, and pieces of the
+// visitor's own collection hanging in the bays.
 import {useMemo} from 'react';
 import type {Work} from './collection';
 
-/** Deterministic, so the sky is the same on the server and in the browser. */
+/** Deterministic, so the room is the same on the server and in the browser. */
 function dice(seed:number){
   let n=seed>>>0;
   return ()=>((n=(n*1664525+1013904223)>>>0)/4294967296);
@@ -26,38 +26,52 @@ function motes(seed:number,count:number,tint:string){
 }
 
 const layers=[
-  {seed:9131,count:70,size:1,tint:'#b9ccf5',drift:'210s',fade:.34},
-  {seed:4477,count:46,size:1.5,tint:'#dbe6ff',drift:'150s',fade:.5},
-  {seed:2029,count:24,size:2,tint:'#f2f5ff',drift:'104s',fade:.72},
+  {seed:9131,count:60,size:1,tint:'#ffffffb3',drift:'210s',fade:.42},
+  {seed:4477,count:38,size:1.5,tint:'#fff3e4',drift:'150s',fade:.5},
+  {seed:2029,count:18,size:2,tint:'#ffffff',drift:'104s',fade:.62},
+];
+
+/** The arcade: five bays across the back, the middle one left for the cube. */
+const bays=[
+  {left:2,width:17,height:52,tone:.5},
+  {left:21,width:19,height:62,tone:.72},
+  {left:60,width:19,height:62,tone:.72},
+  {left:81,width:17,height:52,tone:.5},
 ];
 
 export default function Sky({works}:{works:Work[]}){
   const dust=useMemo(()=>layers.map(l=>({...l,shadow:motes(l.seed,l.count,l.tint)})),[]);
-  // Out-of-focus pieces of the collection, the same idea as the shards adrift
-  // beyond the hall's platform: the front door is made of their museum too.
-  const adrift=useMemo(()=>{
+  // Pictures hanging in the bays, drifting barely at all — the same idea as
+  // the covers on the piers of the real rotunda.
+  const hung=useMemo(()=>{
     const roll=dice(70119);
-    return works.filter(w=>w.image).slice(0,9).map(w=>{
-      const span=9+roll()*8;
+    return works.filter(w=>w.image).slice(0,6).map(w=>{
+      const span=7+roll()*6;
       return {id:w.id,image:w.image!,
-        left:roll()*86, top:roll()*74, span,
+        left:roll()*88, top:14+roll()*42, span,
         spot:`${(roll()*100).toFixed(0)}% ${(roll()*100).toFixed(0)}%`,
-        dx:(roll()-.5)*9, dy:(roll()-.5)*7, tilt:(roll()-.5)*16,
-        span_s:(46+roll()*40).toFixed(0), wait:(-roll()*40).toFixed(0)};
+        dx:(roll()-.5)*4, dy:(roll()-.5)*4, tilt:(roll()-.5)*7,
+        span_s:(52+roll()*44).toFixed(0), wait:(-roll()*40).toFixed(0)};
     });
   },[works]);
   return <div className="landing-sky" aria-hidden="true">
-    <i className="landing-aurora"/>
-    <i className="landing-horizon"/>
+    <i className="landing-dawn"/>
+    <div className="landing-arcade">
+      {bays.map(b=><i key={b.left} style={{
+        left:b.left+'%', width:b.width+'%', height:b.height+'%',
+        ['--tone' as string]:String(b.tone),
+      }}/>)}
+    </div>
     <div className="landing-adrift">
-      {adrift.map(f=><span key={f.id} style={{
+      {hung.map(f=><span key={f.id} style={{
         backgroundImage:`url(${f.image})`, backgroundPosition:f.spot,
-        left:f.left+'%', top:f.top+'%', width:f.span+'vw', height:f.span*.72+'vw',
+        left:f.left+'%', top:f.top+'%', width:f.span+'vw', height:f.span*.76+'vw',
         ['--dx' as string]:f.dx+'vw', ['--dy' as string]:f.dy+'vh',
         ['--tilt' as string]:f.tilt+'deg',
         animationDuration:f.span_s+'s', animationDelay:f.wait+'s',
       }}/>)}
     </div>
+    <i className="landing-floor"/>
     {dust.map(l=><i key={l.seed} className="landing-dust" style={{
       width:l.size+'px', height:l.size+'px', opacity:l.fade,
       boxShadow:l.shadow, animationDuration:l.drift,

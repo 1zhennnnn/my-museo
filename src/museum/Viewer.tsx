@@ -8,7 +8,7 @@ import type {Layout, SlotId, Stop} from './exhibition';
 import {destinations,museumPlan,space,walkStep,hallEntry,hallFacing,type Building} from './building';
 import {getSlots} from './exhibition';
 import {Registry} from './Registry';
-import {Bloom,EffectComposer,Noise,SSAO,Vignette} from '@react-three/postprocessing';
+import {Bloom,EffectComposer,SSAO,Vignette} from '@react-three/postprocessing';
 import {BlendFunction} from 'postprocessing';
 import type {Catalog,Vec3,WorkId} from './collection';
 
@@ -261,20 +261,22 @@ export default function Viewer(props:Controls){
       <Navigator {...props} plan={plan}/>
       <Locale plan={plan} onChange={setWhere}/>
     </Registry.Provider></Suspense>
-    {/* The two worlds do not want the same treatment either. A white box wants
-        ambient occlusion in place of the baked lighting a generated building
-        cannot have; the dreamscape wants the opposite — its light bleeding,
-        its corners falling away and a little grain in the air. Keyed, so the
-        composer is rebuilt rather than reconfigured when the world changes. */}
+    {/* Both worlds want ambient occlusion in place of the baked lighting a
+        building generated from the visitor's own data cannot have — but at
+        very different strengths. A white box is flat and bright and wants the
+        creases found for it; a marble rotunda is already full of arches and
+        wants only enough to seat them, plus a soft bloom off the stone.
+        Keyed, so the composer is rebuilt rather than reconfigured. */}
     {where==='gallery'
       ? <EffectComposer key="gallery" enableNormalPass multisampling={4}>
           <SSAO blendFunction={BlendFunction.MULTIPLY} samples={16} rings={4}
             radius={.18} intensity={2.2} luminanceInfluence={.65} bias={.035}/>
         </EffectComposer>
-      : <EffectComposer key="hall" multisampling={4}>
-          <Bloom mipmapBlur intensity={.95} luminanceThreshold={.38} luminanceSmoothing={.45} radius={.72}/>
-          <Vignette offset={.26} darkness={.78} eskil={false} blendFunction={BlendFunction.NORMAL}/>
-          <Noise premultiply opacity={.05} blendFunction={BlendFunction.OVERLAY}/>
+      : <EffectComposer key="hall" enableNormalPass multisampling={4}>
+          <SSAO blendFunction={BlendFunction.MULTIPLY} samples={16} rings={4}
+            radius={.24} intensity={2.4} luminanceInfluence={.7} bias={.035}/>
+          <Bloom mipmapBlur intensity={.2} luminanceThreshold={.9} luminanceSmoothing={.3} radius={.6}/>
+          <Vignette offset={.38} darkness={.3} eskil={false} blendFunction={BlendFunction.NORMAL}/>
         </EffectComposer>}
   </Canvas>;
 }

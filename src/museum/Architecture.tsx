@@ -21,8 +21,8 @@ export type Where='hall'|'gallery';
 
 // A soft studio box as an image-based light. In the galleries it supplies the
 // diffuse bounce a real room gets off its own white walls; in the hall it is
-// turned almost all the way down and serves only to give the polished deck and
-// the slabs something to catch, since there is no sky there to reflect.
+// what the polished marble floor has to reflect, so it runs higher there than
+// anywhere else.
 function useStudioEnvironment(intensity:number){
   const gl=useThree(s=>s.gl), scene=useThree(s=>s.scene);
   const env=useMemo(()=>{
@@ -39,7 +39,7 @@ function useStudioEnvironment(intensity:number){
 export function Architecture({layout,editing,plan,where}:{
   layout:Layout; editing:boolean; plan:Building; where:Where;
 }){
-  useStudioEnvironment(where==='hall'?.22:.64);
+  useStudioEnvironment(where==='hall'?.85:.64);
   return where==='hall'
     ? <Dreamscape plan={plan} layout={layout}/>
     : <Gallery plan={plan} layout={layout} editing={editing}/>;

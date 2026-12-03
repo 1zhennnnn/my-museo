@@ -176,14 +176,14 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
 /* ── Landing page ──────────────────────────────────────────────────────────
    The front door. No WebGL here; the museum mounts only once the visitor
    chooses to enter, so this paints immediately. */
-.landing{position:fixed;inset:0;overflow:hidden;background:#17150f;color:#f6f1e6;
+.landing{position:fixed;inset:0;overflow:hidden;background:#eccdd6;color:#4a3038;
   display:flex;flex-direction:column;opacity:1;transition:opacity .6s ease}
 .landing.leaving{opacity:0}
 
 /* The opening cube. Six works, nine tiles each, turning a layer at a time.
    Pure CSS 3D so the front door still paints with no WebGL at all. */
-.cube-stage{position:absolute;inset:0 2% 0 38%;display:grid;place-items:center;
-  --cubie:clamp(44px,6.4vw,84px);--half:calc(var(--cubie)/2);
+.cube-stage{position:absolute;inset:0 0 40% 0;display:grid;place-items:center;
+  --cubie:clamp(38px,4.9vw,66px);--half:calc(var(--cubie)/2);
   perspective:1500px;touch-action:none;cursor:grab}
 .cube-stage:active{cursor:grabbing}
 .cube-rig{position:relative;width:0;height:0;transform-style:preserve-3d;
@@ -191,117 +191,126 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
 .cube-slice{position:absolute;transform-style:preserve-3d}
 .cubie{position:absolute;width:var(--cubie);height:var(--cubie);
   margin-left:calc(var(--half)*-1);margin-top:calc(var(--half)*-1);transform-style:preserve-3d}
-.cubie-face{position:absolute;inset:0;background-size:300% 300%;background-color:#14130f;
-  border:1px solid #0000004d;box-shadow:inset 0 0 14px #00000038}
-.cubie-face.inner{background:#15140f}
+.cubie-face{position:absolute;inset:0;background-size:300% 300%;background-color:#f7e7e3;
+  border:1px solid #ffffff8c;box-shadow:inset 0 0 16px #8a5f6b2e}
+.cubie-face.inner{background:#f0dcd9}
 /* Only while flying through: a layer turn must never be eased by this. */
 .cube-stage.blown .cubie{transition:transform .92s cubic-bezier(.62,0,.3,1)}
 .cube-stage.blown .cube-rig{opacity:0;transition:opacity .9s .22s ease}
 .cube-stage.blown{animation:cube-through .92s cubic-bezier(.62,0,.3,1) both}
 @keyframes cube-through{to{transform:scale(5.2)}}
 
-/* THE SKY. Everything behind the cube, and the only moving thing on the page
-   besides it. Three layers, each animating transform alone so none of them
-   costs a repaint: a slow wash of cold light, out-of-focus pieces of the
-   collection drifting through it, and motes falling past.
-   The base stays the museum's own warm black — what is new is the cold light
-   over it, which is the air of the hall this door opens onto. */
+/* THE ROOM ON THE FRONT DOOR. The same rotunda the door opens onto, built
+   out of gradients: a dawn sky, an arcade standing against it, pictures
+   hanging in the bays and a marble floor holding the whole thing upside down.
+   Every layer animates transform or opacity alone, so none of them repaints. */
 .landing-sky{position:absolute;inset:0;overflow:hidden;pointer-events:none;contain:strict}
 
-.landing-aurora{position:absolute;inset:-30%;display:block;
+.landing-dawn{position:absolute;inset:-18% -12% 0;display:block;
   background:
-    radial-gradient(44% 38% at 24% 26%,#3a5693c9,#3a569300 70%),
-    radial-gradient(30% 38% at 82% 72%,#6d4a2b8c,#6d4a2b00 66%),
-    radial-gradient(56% 38% at 62% 6%,#245f78a1,#245f7800 74%),
-    radial-gradient(46% 40% at 40% 92%,#2f4a8fbd,#2f4a8f00 74%),
-    radial-gradient(38% 46% at 4% 72%,#2d2a73c4,#2d2a7300 72%);
-  filter:blur(44px);opacity:.95;will-change:transform;
-  animation:sky-wash 54s ease-in-out infinite alternate}
-@keyframes sky-wash{
-  0%{transform:translate3d(-3%,-2%,0) scale(1)}
-  50%{transform:translate3d(3%,2.5%,0) scale(1.13)}
-  100%{transform:translate3d(-1.5%,-3.5%,0) scale(1.05)}}
+    radial-gradient(44% 34% at 76% 16%,#fff0d9d9,#fff0d900 70%),
+    radial-gradient(40% 30% at 18% 24%,#f6cbe0b0,#f6cbe000 72%),
+    linear-gradient(176deg,#9dc0e8 0%,#c3b7e4 22%,#eeb6ce 46%,#f8c9ae 68%,#fbdfcd 86%);
+  will-change:transform;animation:dawn-drift 64s ease-in-out infinite alternate}
+@keyframes dawn-drift{
+  from{transform:translate3d(-1.5%,0,0) scale(1.02)}
+  to{transform:translate3d(1.5%,-1.5%,0) scale(1.08)}}
 
-/* Pieces of the visitor's own collection, well out of focus — the same idea
-   as the shards adrift beyond the hall's platform. Each carries its own
-   distance and period inline, so no two move together. */
-.landing-adrift{position:absolute;inset:0}
-.landing-adrift span{position:absolute;display:block;border-radius:3px;
-  background-size:170% 170%;filter:blur(6px) saturate(.8) brightness(.9);opacity:.5;
-  -webkit-mask-image:radial-gradient(74% 74% at 50% 50%,#000 52%,transparent 100%);
-  mask-image:radial-gradient(74% 74% at 50% 50%,#000 52%,transparent 100%);
-  will-change:transform;
+/* The arcade: pale bays with round heads, standing a little darker than the
+   sky between them, which is all an arch needs to be at this distance. */
+.landing-arcade{position:absolute;inset:0;bottom:34%}
+.landing-arcade i{position:absolute;bottom:0;display:block;
+  border-radius:50vw 50vw 0 0;
+  background:linear-gradient(177deg,#fdf1ea 0%,#f7e2de 42%,#efd2d4 100%);
+  opacity:calc(var(--tone)*.9);
+  box-shadow:0 0 70px 14px #ffffff3d;
+  -webkit-mask-image:linear-gradient(#000 62%,transparent 100%);
+  mask-image:linear-gradient(#000 62%,transparent 100%)}
+
+/* Pictures hanging in the bays, barely moving. */
+.landing-adrift{position:absolute;inset:0 0 34%}
+.landing-adrift span{position:absolute;display:block;border-radius:2px;
+  background-size:150% 150%;filter:blur(3px) saturate(.88);opacity:.62;
+  box-shadow:0 10px 30px #a8778340;will-change:transform;
   animation-name:sky-adrift;animation-timing-function:ease-in-out;
   animation-iteration-count:infinite;animation-direction:alternate}
 @keyframes sky-adrift{
   from{transform:translate3d(0,0,0) rotate(0deg)}
   to{transform:translate3d(var(--dx),var(--dy),0) rotate(var(--tilt))}}
 
-/* The rim of the platform on the other side of the door, showing under it. */
-.landing-horizon{position:absolute;left:-10%;right:-10%;bottom:-6vh;height:40vh;display:block;
-  background:radial-gradient(62% 100% at 50% 100%,#8fa8e0,#4a5f9e5c 40%,#4a5f9e00 72%);
-  filter:blur(26px);opacity:.72;will-change:transform,opacity;
-  animation:sky-breathe 23s ease-in-out infinite alternate}
-@keyframes sky-breathe{
-  from{transform:translate3d(-2%,3vh,0) scaleY(.88);opacity:.5}
-  to{transform:translate3d(2%,-2vh,0) scaleY(1.14);opacity:.84}}
+/* The floor: rose marble, with the room washing down into it. */
+.landing-floor{position:absolute;left:0;right:0;bottom:0;height:42%;display:block;
+  -webkit-mask-image:linear-gradient(#0000 0%,#000 20%);
+  mask-image:linear-gradient(#0000 0%,#000 20%);
+  background:
+    linear-gradient(#f6dfe2 0%,#f0d2d8 16%,#eccdd6 54%,#e6c3cf 100%),
+    #eccdd6;
+  box-shadow:inset 0 1px 0 #fff6f0}
+.landing-floor::after{content:'';position:absolute;inset:0;
+  background:
+    radial-gradient(58% 86% at 50% 0%,#fff4e8b5,#fff4e800 70%),
+    radial-gradient(26% 60% at 20% 0%,#ffe6f0a1,#ffe6f000 72%),
+    radial-gradient(26% 60% at 80% 0%,#ffeedca8,#ffeedc00 72%);
+  animation:floor-sheen 34s ease-in-out infinite alternate}
+@keyframes floor-sheen{
+  from{transform:translate3d(-1.2%,0,0)}
+  to{transform:translate3d(1.2%,0,0)}}
 
-/* Motes. One element per layer; the dots are its box-shadow, laid out over
-   two screens and scrolled by exactly one so the loop has no seam. */
+/* Motes in the light. One element per layer; the dots are its box-shadow,
+   laid out over two screens and scrolled by exactly one so there is no seam. */
 .landing-dust{position:absolute;top:-100vh;left:0;display:block;border-radius:50%;
   background:transparent;will-change:transform;
   animation:sky-fall linear infinite}
 @keyframes sky-fall{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,100vh,0)}}
 
 /* A still page for anyone who has asked for one. The layers stay — they are
-   the depth, not the motion — but nothing moves. */
+   the room, not the motion — but nothing moves. */
 @media (prefers-reduced-motion:reduce){
-  .landing-aurora,.landing-adrift span,.landing-dust,.landing-horizon{animation:none}
+  .landing-dawn,.landing-arcade i,.landing-adrift span,.landing-dust,.landing-floor::after{animation:none}
 }
 
-/* Weighted to the left, where the title is: the cube on the right has to stay
-   legible, which a centred vignette put out. It clears entirely by the right
-   third — it used to cover the whole page, which was fine over a flat colour
-   and swallowed the sky whole once there was one. */
+/* A scrim at the top and bottom only, where the type sits. The room is the
+   point of the page, so nothing covers its middle. */
 .landing-veil{position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(96deg,#17150fee 0%,#17150fe2 30%,#17150f8f 50%,#17150f2e 68%,#17150f00 86%)}
+  background:linear-gradient(#fdf3ee9e 0%,#fdf3ee21 16%,#fdf3ee00 38%,#f6ddde3d 72%,#f3d3d6c2 100%)}
 
 .landing-top,.landing-foot{position:relative;z-index:2;display:flex;align-items:center;
   justify-content:space-between;gap:16px;width:min(1460px,90%);margin:auto}
 .landing-top{padding:26px 0 0;height:auto;background:none;border:0}
-.landing-top .brand{color:#fdfaf2;font:600 25px/1 var(--serif);letter-spacing:-1.1px;gap:10px}
-.landing-top .brand-mark{background:#ffffff1f;border:1px solid #ffffff38;color:#fdfaf2}
-.landing-top .text-link{color:#efe5d2;font-size:13.5px;text-decoration:none;border-bottom:1px solid #ffffff44;padding-bottom:2px}
-.landing-top .text-link:hover{color:#fff;border-color:#fff}
+
+.landing-top .brand{color:#4a3038;font:600 25px/1 var(--serif);letter-spacing:-1.1px;gap:10px}
+.landing-top .brand-mark{background:#ffffff8c;border:1px solid #ffffffc4;color:#7d4f5c}
+.landing-top .text-link{color:#6d4552;font-size:13.5px;letter-spacing:1.4px;text-decoration:none;border-bottom:1px solid #b98b98;padding-bottom:3px}
+.landing-top .text-link:hover{color:#3b2129;border-color:#3b2129}
 
 .landing-body{position:relative;z-index:2;width:min(1460px,90%);margin:auto;flex:1;
-  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
-  pointer-events:none}
+  display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
+  text-align:center;padding-bottom:3vh;pointer-events:none}
 .landing-body button,.landing-body a{pointer-events:auto}
 
-.landing-eyebrow{display:flex;align-items:center;gap:10px;margin:0 0 18px;
-  font:600 11px/1.5 Georgia,var(--han),serif;letter-spacing:2.6px;color:#e0c49f;
+.landing-eyebrow{display:flex;align-items:center;gap:10px;margin:0 0 12px;
+  font:600 11px/1.5 Georgia,var(--han),serif;letter-spacing:2.6px;color:#a8707f;
   opacity:0;animation:landing-rise .8s .05s ease both}
 .landing-eyebrow i{width:36px;height:1px;background:currentColor}
 
-.landing-title{margin:0;font:500 clamp(58px,10.5vw,168px)/1.02 var(--serif);
-  letter-spacing:.02em;display:flex;flex-wrap:wrap}
+.landing-title{margin:0;font:500 clamp(40px,5.4vw,78px)/1.06 var(--serif);
+  letter-spacing:.06em;display:flex;flex-wrap:wrap;justify-content:center}
 .landing-title span{display:inline-block;opacity:0;transform:translateY(.42em);
   animation:landing-letter .95s cubic-bezier(.19,1,.22,1) both}
 @keyframes landing-letter{to{opacity:1;transform:none}}
 
-.landing-sub{margin:6px 0 0;font:italic 400 clamp(22px,3.3vw,46px)/1.2 var(--serif);
-  color:#d9cdb6;opacity:0;animation:landing-rise 1s .78s ease both}
-.landing-meta{margin:22px 0 0;font-size:14.5px;color:#b9b0a0;
+.landing-sub{margin:4px 0 0;font:italic 400 clamp(17px,1.9vw,27px)/1.2 var(--serif);
+  color:#8d6671;opacity:0;animation:landing-rise 1s .78s ease both}
+.landing-meta{margin:18px 0 0;font-size:14.5px;color:#90707a;
   opacity:0;animation:landing-rise 1s .92s ease both}
 
-.landing-actions{display:flex;align-items:center;gap:18px;margin-top:38px;
+.landing-actions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:18px;margin-top:26px;
   opacity:0;animation:landing-rise 1s 1.06s ease both}
 .landing-enter{display:flex;align-items:center;gap:10px;padding:15px 30px;border-radius:40px;
-  background:#fdfaf2;color:#211e18;font-size:15.5px;font-weight:650;
-  box-shadow:0 10px 34px #0000005c;transition:transform .25s ease,background .25s ease}
-.landing-enter:hover{transform:translateY(-2px);background:#fff}
-.landing-hint{font-size:13px;color:#9d9484}
+  background:#4a3038;color:#fdf3ee;font-size:15.5px;font-weight:650;
+  box-shadow:0 12px 30px #8a5f6b3d;transition:transform .25s ease,background .25s ease}
+.landing-enter:hover{transform:translateY(-2px);background:#2f1d24}
+.landing-hint{font-size:13px;color:#9a7682}
 .preview-rooms{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
 .preview-rooms button{padding:4px 12px;border:1px solid var(--line);border-radius:30px;font-size:13px;background:var(--paper);color:var(--ink)}
 .preview-rooms button[aria-pressed=true]{background:var(--ink);color:white;border-color:transparent}
@@ -309,19 +318,19 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
 .preview-rooms small{color:inherit;opacity:.72}
 .display-note.own{border-left:2px solid var(--accent);padding-left:11px}
 
-.landing-skip{margin-top:26px;font-size:12.5px;color:#8e8779;text-decoration:underline;
+.landing-skip{margin-top:20px;font-size:12.5px;color:#a0808a;text-decoration:underline;
   text-underline-offset:4px;opacity:0;animation:landing-rise 1s 1.3s ease both}
-.landing-skip:hover{color:#d9cdb6}
+.landing-skip:hover{color:#4a3038}
 
-.landing-foot{padding:0 0 26px;font-size:12.5px;color:#8e8779;
+.landing-foot{padding:0 0 22px;font-size:12.5px;color:#a0808a;
   opacity:0;animation:landing-rise 1s 1.2s ease both}
 
 @keyframes landing-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 
-@media(max-width:1100px){.cube-stage{inset:0 2% 0 24%}}
+@media(max-width:1100px){.cube-stage{inset:0 0 42% 0}}
 @media(max-width:700px){
   .cube-stage{inset:0;perspective:900px;--cubie:clamp(38px,13vw,58px);align-items:start;padding-top:14vh}
-  .landing-veil{background:linear-gradient(185deg,#17150f52 0%,#17150fc4 38%,#17150f 62%)}
+  .landing-veil{background:linear-gradient(185deg,#fdf3ee70 0%,#f7e0e08f 34%,#efd0d6 60%)}
   .landing-foot{flex-direction:column;align-items:flex-start;gap:5px}
   .landing-actions{flex-direction:column;align-items:flex-start;gap:11px}
 }

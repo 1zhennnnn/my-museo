@@ -1,367 +1,497 @@
 'use client';
-// THE DREAMSCAPE. The hall is its own world and this file is all of it: its own
-// background, its own air, its own light and its own materials. Nothing here is
-// shared with the galleries, which is the point — a white box and a void want
-// opposite everything, and the previous version failed because the hall was a
-// child of the old stone wing and inherited its cream sky, its brown fog and
-// its daylight. There is no daylight here. The only light in the hall comes out
-// of the doorways, and the floor is dark enough to carry their reflection.
-import {useMemo,useEffect,useRef} from 'react';
-import {useFrame,useLoader} from '@react-three/fiber';
+// THE DREAMSCAPE. A rotunda of pale marble standing in a pastel sky: a ring of
+// round arches, one bay for every museum or exhibition the visitor keeps, on a
+// floor polished enough to hold the whole room upside down. This file is the
+// whole world — its own background, air, light and materials, shared with
+// nothing — because the galleries it leads to are white boxes, and a white box
+// and a rotunda want opposite everything.
+import {useMemo,useEffect} from 'react';
+import {useLoader} from '@react-three/fiber';
 import * as T from 'three';
-import {isFlat,type Vec3} from './collection';
-import {portals,screens,type Building,type Hall,type Portal,type Screen} from './building';
-import {openingHalf,screenFace,screenSegments} from './screen';
+import type {Vec3} from './collection';
+import {archRise,hallPlinths,portalHeight,portals,screens,windowBays,type Building,type Hall,type Plinth,type Portal,type Screen} from './building';
+import {openingHalf,screenFace,screenSegments,type ScreenSpec} from './screen';
 import {useRegistry} from './Registry';
 import {entranceFacts,type Layout} from './exhibition';
+import {ribbon} from './ribbon';
 
 /** What an entrance tells the visitor before they walk through it. */
 export interface Entry {count:number; cover?:string}
 
-// How far out the void closes. Inside the camera's far plane from any point on
-// the deck, so the horizon is never clipped into a hard circle.
-const voidRadius=(hall:Hall)=>hall.radius+26;
+const skyRadius=(hall:Hall)=>hall.radius+30;
 
-function useGradient(stops:[number,string][]){
-  const key=stops.map(s=>s.join(':')).join('|');
+// The tint of the room glimpsed through one arch. Taken off the bay's place in
+// the ring rather than written down per gallery, so a category added in the
+// studio arrives with a colour of its own.
+const alcove=['#f0c3ca','#d5c6ec','#c7dccb','#f2d8bc','#c6d8ee','#e6c9e2'];
+
+// ---------------------------------------------------------------- materials
+
+function useTexture(draw:(ctx:CanvasRenderingContext2D,size:number)=>void,size=512,repeat=1){
   const tex=useMemo(()=>{
-    const c=document.createElement('canvas');c.width=4;c.height=512;
-    const ctx=c.getContext('2d')!,g=ctx.createLinearGradient(0,0,0,512);
-    for(const [at,color] of stops)g.addColorStop(at,color);
-    ctx.fillStyle=g;ctx.fillRect(0,0,4,512);
-    const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t;
+    const c=document.createElement('canvas');c.width=c.height=size;
+    draw(c.getContext('2d')!,size);
+    const t=new T.CanvasTexture(c);
+    t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;
+    t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(repeat,repeat);
+    return t;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[key]);
+  },[size,repeat]);
   useEffect(()=>()=>tex.dispose(),[tex]);
   return tex;
 }
+const dice=(seed:number)=>{let n=seed>>>0;return ()=>((n=(n*1664525+1013904223)>>>0)/4294967296);};
 
-// The sky, such as it is: cold and almost black overhead, a thin cool band
-// where a horizon would be, and black again below. Unlit and unfogged, so it
-// is the one thing in the hall that never dissolves — everything else fades
-// into it. This band is what gives the deck an edge without a wall.
-function Void({hall}:{hall:Hall}){
-  const sky=useGradient([[0,'#01020a'],[.34,'#070b1b'],[.5,'#2d3c5c'],[.58,'#0a0d19'],[1,'#000003']]);
-  return <mesh position={[hall.cx,5,hall.cz]} raycast={()=>null}>
-    <sphereGeometry args={[voidRadius(hall),56,32]}/>
+/** Rose marble: a pale ground with a few soft veins wandering across it. */
+function marble(ctx:CanvasRenderingContext2D,size:number){
+  ctx.fillStyle='#e6c6cf';ctx.fillRect(0,0,size,size);
+  const roll=dice(8821);
+  for(let i=0;i<26;i++){
+    ctx.beginPath();
+    let x=roll()*size, y=roll()*size;
+    ctx.moveTo(x,y);
+    for(let step=0;step<22;step++){
+      x+=(roll()-.35)*size/13;y+=(roll()-.5)*size/22;
+      ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle=i%3?'#ffffff6b':'#c9a7b85e';
+    ctx.lineWidth=.5+roll()*2.3;ctx.stroke();
+  }
+  // A warm bloom through the stone, so the floor is never one flat colour.
+  const g=ctx.createRadialGradient(size*.38,size*.3,0,size*.38,size*.3,size*.8);
+  g.addColorStop(0,'#fff0e6a8');g.addColorStop(1,'#fff0e600');
+  ctx.fillStyle=g;ctx.fillRect(0,0,size,size);
+}
+/** Warm plaster for the piers and the vaults, barely textured. */
+function plaster(ctx:CanvasRenderingContext2D,size:number){
+  const roll=dice(4409);
+  const img=ctx.createImageData(size,size);
+  for(let i=0;i<size*size;i++){
+    const n=(roll()-.5)*9;
+    img.data.set([250+n,244+n,241+n,255],i*4);
+  }
+  ctx.putImageData(img,0,0);
+}
+/** What is behind a pane of glass: the same dawn, in the little of it a
+    window shows. */
+function useGlass(){
+  return useTexture((ctx,size)=>{
+    const g=ctx.createLinearGradient(0,0,0,size);
+    g.addColorStop(0,'#bcd3f0');g.addColorStop(.42,'#e7c8dd');
+    g.addColorStop(.74,'#fbd5b8');g.addColorStop(1,'#fde8d6');
+    ctx.fillStyle=g;ctx.fillRect(0,0,size,size);
+  },128,1);
+}
+
+/** The sky beyond the windows: dawn colours with a few soft clouds in them. */
+function useSky(){
+  return useTexture((ctx,size)=>{
+    const g=ctx.createLinearGradient(0,0,0,size);
+    g.addColorStop(0,'#74a9e4');g.addColorStop(.28,'#aeaae6');
+    g.addColorStop(.5,'#eea6c3');g.addColorStop(.68,'#fcc39f');
+    g.addColorStop(.86,'#ffe0c4');g.addColorStop(1,'#fdeadd');
+    ctx.fillStyle=g;ctx.fillRect(0,0,size,size);
+    const roll=dice(1777);
+    for(let i=0;i<34;i++){
+      const x=roll()*size, y=size*(.2+roll()*.46), r=size*(.045+roll()*.115);
+      const c=ctx.createRadialGradient(x,y,0,x,y,r);
+      c.addColorStop(0,roll()>.5?'#fff2e8c4':'#ffffffb0');
+      c.addColorStop(1,'#ffffff00');
+      ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x,y,r*1.9,r*.6,0,0,6.3);ctx.fill();
+    }
+  },1024,1);
+}
+
+// -------------------------------------------------------------------- world
+
+function Sky({hall}:{hall:Hall}){
+  const sky=useSky();
+  return <mesh position={[hall.cx,0,hall.cz]} raycast={()=>null}>
+    <sphereGeometry args={[skyRadius(hall),48,32]}/>
     <meshBasicMaterial map={sky} side={T.BackSide} fog={false} toneMapped={false}/>
   </mesh>;
 }
 
-// Motes hanging in the air over the deck and well above it, turning slowly as
-// one body. Nothing in a void reads as distance until something small is
-// floating in front of it.
-function Dust({hall}:{hall:Hall}){
-  const group=useRef<T.Points>(null);
-  const geometry=useMemo(()=>{
-    let seed=70119;
-    const rnd=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
-    const count=900, pos=new Float32Array(count*3), reach=voidRadius(hall)*.86;
-    for(let i=0;i<count;i++){
-      // Cube root keeps the density even through the volume instead of
-      // crowding everything into the middle.
-      const r=reach*Math.cbrt(rnd()), a=rnd()*Math.PI*2;
-      pos.set([Math.sin(a)*r,-9+rnd()*34,Math.cos(a)*r],i*3);
-    }
-    const g=new T.BufferGeometry();
-    g.setAttribute('position',new T.BufferAttribute(pos,3));
-    return g;
-  },[hall]);
-  useEffect(()=>()=>geometry.dispose(),[geometry]);
-  useFrame((_,delta)=>{if(group.current)group.current.rotation.y+=delta*.012;});
-  return <points ref={group} geometry={geometry} position={[hall.cx,0,hall.cz]} raycast={()=>null}>
-    <pointsMaterial size={.085} color="#9fb6e4" transparent opacity={.5}
-      sizeAttenuation depthWrite={false} fog={false}/>
-  </points>;
-}
-
-// The light the deck carries in itself. A lamp cannot do this job: the hall is
-// almost black and anything bright enough to show the whole floor would turn it
-// back into a room. Painted in instead, cold and falling to nothing at the rim,
-// so the ground is legible from the middle and dissolves at the edge.
-function useDeckWash(){
-  const tex=useMemo(()=>{
-    const c=document.createElement('canvas');c.width=c.height=512;
-    const ctx=c.getContext('2d')!;
-    const g=ctx.createRadialGradient(256,256,0,256,256,256);
-    g.addColorStop(0,'#44506e');g.addColorStop(.42,'#1f2739');
-    g.addColorStop(.74,'#0a0d17');g.addColorStop(1,'#020307');
-    ctx.fillStyle=g;ctx.fillRect(0,0,512,512);
-    const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t;
-  },[]);
-  useEffect(()=>()=>tex.dispose(),[tex]);
-  return tex;
-}
-
-// THE DECK. A dark polished plate with nothing under it: the rim is the edge of
-// the walkable world and it is drawn as a line of cold light, because in a void
-// an edge has to be lit to exist. Glossy rather than matte — the whole look of
-// the hall rests on the floor being able to hold the doorways' reflection.
-function Deck({hall}:{hall:Hall}){
-  const sides=48, reach=hall.radius/Math.cos(Math.PI/sides);
-  const wash=useDeckWash();
+// THE FLOOR. The most important surface in the room: the reference it is drawn
+// from is mostly reflection. Half-transparent and glossy, with the room's own
+// masses mirrored underneath it — real mirroring would want a second render
+// pass, and an arcade is simple enough to stand in for itself.
+function Floor({hall}:{hall:Hall}){
+  const sides=64, reach=hall.radius/Math.cos(Math.PI/sides);
+  const stone=useTexture(marble,512,4);
   return <group position={[hall.cx,hall.base,hall.cz]}>
-    {/* Depth below the rim, so the deck reads as a slab standing in nothing
-        rather than as a hole cut in a dark floor. */}
-    <mesh position={[0,-1.55,0]} raycast={()=>null}>
-      <cylinderGeometry args={[reach,reach*.94,3.1,sides,1,true]}/>
-      <meshStandardMaterial color="#05060b" roughness={.6} metalness={.2} side={T.DoubleSide}/>
+    {/* The slab the floor is the top of, so the rim is an edge and not a hole. */}
+    <mesh position={[0,-.9,0]} raycast={()=>null}>
+      <cylinderGeometry args={[reach,reach*.97,1.8,sides,1,true]}/>
+      <meshStandardMaterial color="#e7cdd4" roughness={.72} side={T.DoubleSide}/>
     </mesh>
-    <mesh position={[0,.002,0]} rotation={[-Math.PI/2,0,0]} receiveShadow renderOrder={1}>
+    <mesh position={[0,.003,0]} rotation={[-Math.PI/2,0,0]} receiveShadow renderOrder={2}>
       <circleGeometry args={[reach,sides]}/>
-      {/* Transparent, and drawn after the mirrored copies below it, so what
-          shows through is the reflection and not the void. Its own wash is
-          emissive as well as diffuse: in a hall with no sky and no lamp over
-          the floor, a surface that only reflects would simply be black. */}
-      {/* Deliberately not metallic. A polished floor here gave the doorway
-          lamps a hard round highlight that read as a puddle of light rather
-          than as a reflection; the reflection is the mirrored copy showing
-          through, so what this surface has to be is see-through, not shiny. */}
-      <meshStandardMaterial map={wash} emissiveMap={wash} emissive="#ffffff"
-        emissiveIntensity={.5} roughness={.62} metalness={.08}
-        envMapIntensity={.8} transparent opacity={.73}/>
+      <meshStandardMaterial map={stone} roughness={.12} metalness={.18}
+        envMapIntensity={1.7} transparent opacity={.68}/>
     </mesh>
-    {/* The lit rim. Two rings: a bright hairline on the stone and a wider,
-        softer one just outside it for the bloom to catch. */}
-    <mesh position={[0,.02,0]} rotation={[-Math.PI/2,0,0]} raycast={()=>null}>
-      <ringGeometry args={[reach-.09,reach-.015,sides*2]}/>
-      <meshBasicMaterial color="#cddcff" toneMapped={false} fog={false}/>
-    </mesh>
-    <mesh position={[0,.014,0]} rotation={[-Math.PI/2,0,0]} raycast={()=>null}>
-      <ringGeometry args={[reach-.62,reach-.09,sides*2]}/>
-      <meshBasicMaterial color="#38507e" toneMapped={false} transparent opacity={.5} fog={false}/>
-    </mesh>
+    {/* The dais, as two inlaid lines rather than a raised disc — as a slab it
+        read as one flat pink shape covering a quarter of the view. */}
+    {[[4.5,4.62],[6.9,6.99]].map(([a,b])=>
+      <mesh key={a} position={[0,.012,0]} rotation={[-Math.PI/2,0,0]} renderOrder={3} raycast={()=>null}>
+        <ringGeometry args={[a,b,sides]}/>
+        <meshBasicMaterial color="#d7a9b9" transparent opacity={.5}/>
+      </mesh>)}
   </group>;
 }
 
-// Fragments of the collection adrift in the void. Each is a crop of a work the
-// visitor has actually hung, so the hall is made out of their museum rather
-// than out of decoration.
-function Shards({hall,images}:{hall:Hall;images:string[]}){
-  const loaded=useLoader(T.TextureLoader,images) as T.Texture[];
-  const group=useRef<T.Group>(null);
-  const shards=useMemo(()=>{
-    let seed=20261203;
-    const rnd=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
-    return Array.from({length:16},(_,i)=>{
-      const tex=loaded[i%loaded.length].clone();
-      const crop=.24+rnd()*.26;
-      tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
-      tex.repeat.set(crop,crop);
-      tex.offset.set(rnd()*(1-crop),rnd()*(1-crop));
-      tex.needsUpdate=true;
-      const w=1.6+rnd()*4.2;
-      return {tex,angle:rnd()*Math.PI*2,
-        reach:hall.radius+4+rnd()*(voidRadius(hall)-hall.radius-8),
-        w,h:w*(.6+rnd()*.58),y:-6+rnd()*22,yaw:rnd()*Math.PI*2,
-        tilt:(rnd()-.5)*.55,roll:(rnd()-.5)*.45,
-        bob:.6+rnd()*1.7,phase:rnd()*6.283,spin:(rnd()-.5)*.045};
-    });
-  },[loaded,hall]);
-  useEffect(()=>()=>{shards.forEach(s=>s.tex.dispose());},[shards]);
-  useFrame(({clock})=>{
-    const t=clock.elapsedTime, children=group.current?.children;
-    if(!children)return;
-    for(let i=0;i<children.length;i++){
-      const s=shards[i];
-      children[i].position.y=s.y+Math.sin(t*.19+s.phase)*s.bob;
-      children[i].rotation.y=s.yaw+t*s.spin;
-    }
-  });
-  return <group ref={group} position={[hall.cx,0,hall.cz]}>
-    {shards.map((s,i)=><mesh key={i} raycast={()=>null}
-      position={[Math.sin(s.angle)*s.reach,s.y,Math.cos(s.angle)*s.reach]} rotation={[s.tilt,s.yaw,s.roll]}>
-      <planeGeometry args={[s.w,s.h]}/>
-      {/* Unlit and slightly transparent: in a dark hall a lit plane would go
-          black, and these have to stay readable as pictures. */}
-      <meshBasicMaterial map={s.tex} side={T.DoubleSide} transparent opacity={.6} toneMapped={false}/>
+// ------------------------------------------------------------------- arcade
+
+/** A round-arched opening: upright jambs to the springing, a half-round over. */
+function archShape(half:number,spring:number){
+  const s=new T.Shape();
+  s.moveTo(-half,0);s.lineTo(-half,spring);
+  for(let i=0;i<=40;i++){
+    const a=Math.PI*(1-i/40);
+    s.lineTo(half*Math.cos(a),spring+half*Math.sin(a));
+  }
+  s.lineTo(half,0);s.closePath();
+  return s;
+}
+/** The tympanum: a flat panel over the opening with the arch cut out of it. */
+function useTympanum(half:number,spring:number,width:number,height:number){
+  const geo=useMemo(()=>{
+    const panel=new T.Shape();
+    panel.moveTo(-width/2,0);panel.lineTo(width/2,0);
+    panel.lineTo(width/2,height);panel.lineTo(-width/2,height);panel.closePath();
+    panel.holes.push(new T.Path(archShape(half,spring).getPoints(56)));
+    return new T.ExtrudeGeometry(panel,{depth:1.1,bevelEnabled:false});
+  },[half,spring,width,height]);
+  useEffect(()=>()=>geo.dispose(),[geo]);
+  return geo;
+}
+/** The architrave: the moulding that follows the arch around the opening. */
+function useArchitrave(half:number,spring:number,band:number){
+  const geo=useMemo(()=>{
+    const outer=archShape(half+band,spring);
+    outer.holes.push(new T.Path(archShape(half,spring).getPoints(56)));
+    return new T.ExtrudeGeometry(outer,{depth:.34,bevelEnabled:false});
+  },[half,spring,band]);
+  useEffect(()=>()=>geo.dispose(),[geo]);
+  return geo;
+}
+
+const stoneColor='#fdf4ef', trimColor='#fffbf6';
+
+/**
+ * One bay of the arcade. The curved wall keeps the facets the collision test
+ * is built from, so no part of it is a wall you cannot see; only the opening,
+ * which carries no collision anyway, is faced with flat stonework.
+ */
+function Bay({screen,portal,entry,tint}:{screen:Screen;portal:Portal;entry:Entry;tint:string}){
+  const half=screen.open?openingHalf(screen,portal.width):0;
+  const openHalf=portal.width/2, spring=portal.height, archTop=spring+archRise;
+  const {solid,header}=useMemo(()=>({
+    solid:screen.open
+      ? [...screenSegments(screen,6,0,.5-half),...screenSegments(screen,6,.5+half,1)]
+      : screenSegments(screen,13),
+    header:screen.open?screenSegments(screen,3,.5-half,.5+half):[],
+  }),[screen,half]);
+  const cap=useMemo(()=>screenSegments(screen,16),[screen]);
+  // A flat plate on a curved wall stands off the arc by its own sagitta, or
+  // its ends sink into the stone.
+  const sagitta=(width:number)=>Math.max(0,screen.radius-Math.sqrt(Math.max(0,screen.radius**2-width*width/4)));
+  const plate=sagitta(openHalf*2+2.2);
+  const tympanum=useTympanum(openHalf,spring,openHalf*2+2.2,archTop+.1);
+  const architrave=useArchitrave(openHalf,spring,.3);
+  const nx=Math.sin(portal.yaw), nz=Math.cos(portal.yaw);
+  const at=(out:number):Vec3=>[portal.x+nx*out,portal.base,portal.z+nz*out];
+  const stone=useTexture(plaster,256,2);
+  return <group>
+    {solid.map((f,i)=><mesh key={i} position={f.center} rotation={[0,f.yaw,0]} receiveShadow castShadow>
+      <boxGeometry args={f.size}/>
+      <meshStandardMaterial map={stone} color={stoneColor} roughness={.88}/>
     </mesh>)}
+    {/* Above the arch, up to the cornice. */}
+    {header.map((f,i)=><mesh key={'h'+i} rotation={[0,f.yaw,0]} castShadow receiveShadow
+      position={[f.center[0],portal.base+archTop+(screen.height-archTop)/2,f.center[2]]}>
+      <boxGeometry args={[f.size[0],screen.height-archTop,f.size[2]]}/>
+      <meshStandardMaterial map={stone} color={stoneColor} roughness={.88}/>
+    </mesh>)}
+    {screen.open&&<>
+      {/* The stonework around the opening, standing proud of the curve. */}
+      <group position={at(plate+.02)} rotation={[0,portal.yaw,0]}>
+        <mesh geometry={tympanum} position={[0,0,-.55]} castShadow receiveShadow>
+          <meshStandardMaterial map={stone} color={stoneColor} roughness={.88}/>
+        </mesh>
+        <mesh geometry={architrave} position={[0,0,.1]} castShadow>
+          <meshStandardMaterial color={trimColor} roughness={.62}/>
+        </mesh>
+        {/* Impost blocks where the arch springs from the jambs. */}
+        {[-1,1].map(e=><mesh key={e} position={[e*(openHalf+.16),spring,.14]} castShadow>
+          <boxGeometry args={[.92,.2,.56]}/>
+          <meshStandardMaterial color={trimColor} roughness={.58}/></mesh>)}
+      </group>
+      {/* The room beyond: a tinted, lit wall a little way back, so an arch
+          reads as a way into somewhere rather than as a hole in a screen. */}
+      <mesh position={[portal.x-nx*3.4,portal.base+archTop*.52,portal.z-nz*3.4]}
+        rotation={[0,portal.yaw,0]} raycast={()=>null}>
+        <planeGeometry args={[portal.width+3.4,archTop+2.4]}/>
+        <meshBasicMaterial color={tint} side={T.DoubleSide}/>
+      </mesh>
+      <pointLight position={[portal.x-nx*2,portal.base+2.8,portal.z-nz*2]}
+        intensity={26} distance={12} decay={1.8} color={tint}/>
+    </>}
+    {/* A blind arch where a category is listed but not yet built. */}
+    {!screen.open&&<group position={at(plate+.02)} rotation={[0,portal.yaw,0]}>
+      <mesh geometry={architrave} position={[0,0,.1]}>
+        <meshStandardMaterial color="#f8ece6" roughness={.74}/></mesh>
+    </group>}
+    {/* The clerestory: one lit arched window per bay, up in the spandrel. */}
+    <Clerestory screen={screen} portal={portal} base={portal.base+archTop+1.5}/>
+    {/* The cornice that runs round the whole rotunda. */}
+    {cap.map((f,i)=><group key={'c'+i}>
+      <mesh position={[f.center[0],screen.base+screen.height-.3,f.center[2]]} rotation={[0,f.yaw,0]} castShadow>
+        <boxGeometry args={[f.size[0]+.26,.34,f.size[2]]}/>
+        <meshStandardMaterial color={trimColor} roughness={.66}/></mesh>
+      <mesh position={[f.center[0],screen.base+screen.height,f.center[2]]} rotation={[0,f.yaw,0]}>
+        <boxGeometry args={[f.size[0]+.44,.3,f.size[2]]}/>
+        <meshStandardMaterial color="#fdf5ef" roughness={.6}/></mesh>
+    </group>)}
+    {/* Mouldings that run the whole way round: a skirting at the floor and a
+        string course on the springing line of the arches. Without them the
+        bays are flat slabs of colour however well they are lit. */}
+    {cap.map((f,i)=><group key={'m'+i}>
+      <mesh position={[f.center[0],screen.base+.3,f.center[2]]} rotation={[0,f.yaw,0]} receiveShadow>
+        <boxGeometry args={[f.size[0]+.2,.6,f.size[2]]}/>
+        <meshStandardMaterial color="#f6e6e1" roughness={.8}/></mesh>
+      <mesh position={[f.center[0],screen.base+spring+.34,f.center[2]]} rotation={[0,f.yaw,0]} castShadow>
+        <boxGeometry args={[f.size[0]+.14,.17,f.size[2]]}/>
+        <meshStandardMaterial color={trimColor} roughness={.62}/></mesh>
+    </group>)}
+    {entry.cover&&<Cover screen={screen} url={entry.cover}/>}
+    <Sign portal={portal} entry={entry} arc={screen.radius} y={portal.base+archTop+.62}/>
   </group>;
 }
-function Fragments({hall}:{hall:Hall}){
-  const {collection}=useRegistry();
-  const images=useMemo(()=>Object.values(collection)
-    .filter(w=>isFlat(w)&&w.image).map(w=>w.image!).slice(0,8),[collection]);
-  return images.length?<Shards hall={hall} images={images}/>:null;
+
+/**
+ * A bay of the arcade with no gallery behind it: solid wall carrying one tall
+ * arched window, which is what encloses the rotunda and lets the sky in.
+ */
+function WindowBay({bay}:{bay:ScreenSpec}){
+  const stone=useTexture(plaster,256,2), glass=useGlass();
+  const wall=useMemo(()=>screenSegments(bay,13),[bay]);
+  const half=1.18, spring=portalHeight-.1, inward=bay.facing;
+  const nx=Math.sin(inward), nz=Math.cos(inward);
+  const light=useMemo(()=>new T.ShapeGeometry(archShape(half,spring),36),[spring]);
+  const reveal=useMemo(()=>{
+    const outer=archShape(half+.32,spring);
+    outer.holes.push(new T.Path(archShape(half,spring).getPoints(48)));
+    return new T.ExtrudeGeometry(outer,{depth:.5,bevelEnabled:false});
+  },[spring]);
+  useEffect(()=>()=>{light.dispose();reveal.dispose();},[light,reveal]);
+  const stand=Math.max(0,bay.radius-Math.sqrt(Math.max(0,bay.radius**2-(half+.4)**2)))+.3;
+  const mid=useMemo(()=>screenSegments(bay,1)[0],[bay]);
+  const cap=useMemo(()=>screenSegments(bay,16),[bay]);
+  return <group>
+    {wall.map((f,i)=><mesh key={i} position={f.center} rotation={[0,f.yaw,0]} receiveShadow castShadow>
+      <boxGeometry args={f.size}/>
+      <meshStandardMaterial map={stone} color={stoneColor} roughness={.88}/></mesh>)}
+    <group position={[mid.center[0]+nx*stand,bay.base+1.5,mid.center[2]+nz*stand]} rotation={[0,inward,0]}>
+      {/* Daylight, unlit and unfogged: it is the brightest thing in the room
+          and everything else is read against it. */}
+      <mesh geometry={light} position={[0,0,-.22]} raycast={()=>null}>
+        <meshBasicMaterial map={glass}/></mesh>
+      <mesh geometry={reveal} position={[0,0,-.18]} castShadow>
+        <meshStandardMaterial color={trimColor} roughness={.6}/></mesh>
+      {/* Glazing bars. */}
+      <mesh position={[0,spring*.5,0]}><boxGeometry args={[.08,spring,.12]}/>
+        <meshStandardMaterial color={trimColor} roughness={.6}/></mesh>
+      {[.34,.68].map(f=><mesh key={f} position={[0,spring*f,0]}>
+        <boxGeometry args={[half*2,.07,.12]}/>
+        <meshStandardMaterial color={trimColor} roughness={.6}/></mesh>)}
+      {/* The sill. */}
+      <mesh position={[0,-.14,.06]} castShadow><boxGeometry args={[half*2+1,.28,.64]}/>
+        <meshStandardMaterial color={trimColor} roughness={.62}/></mesh>
+      <pointLight position={[0,spring*.5,2.6]} intensity={24} distance={16} decay={1.6} color="#fff2e0"/>
+    </group>
+    {/* The same skirting, string course and cornice as every other bay. */}
+    {cap.map((f,i)=><group key={'t'+i}>
+      <mesh position={[f.center[0],bay.base+.3,f.center[2]]} rotation={[0,f.yaw,0]} receiveShadow>
+        <boxGeometry args={[f.size[0]+.2,.6,f.size[2]]}/>
+        <meshStandardMaterial color="#f6e6e1" roughness={.8}/></mesh>
+      <mesh position={[f.center[0],bay.base+portalHeight+.34,f.center[2]]} rotation={[0,f.yaw,0]} castShadow>
+        <boxGeometry args={[f.size[0]+.14,.17,f.size[2]]}/>
+        <meshStandardMaterial color={trimColor} roughness={.62}/></mesh>
+      <mesh position={[f.center[0],bay.base+bay.height-.3,f.center[2]]} rotation={[0,f.yaw,0]} castShadow>
+        <boxGeometry args={[f.size[0]+.26,.34,f.size[2]]}/>
+        <meshStandardMaterial color={trimColor} roughness={.66}/></mesh>
+      <mesh position={[f.center[0],bay.base+bay.height,f.center[2]]} rotation={[0,f.yaw,0]}>
+        <boxGeometry args={[f.size[0]+.44,.3,f.size[2]]}/>
+        <meshStandardMaterial color="#fdf5ef" roughness={.6}/></mesh>
+    </group>)}
+  </group>;
 }
 
-// The cover: the first work behind this doorway that has a picture, hung on the
-// screen beside the opening at the size a real print would be.
-function Cover({screen,url,dim}:{screen:Screen;url:string;dim:string}){
+/** A small arched window above the arcade, with the sky behind it. */
+function Clerestory({screen,portal,base}:{screen:Screen;portal:Portal;base:number}){
+  const glass=useGlass();
+  const half=1.05, spring=1.9;
+  const geo=useMemo(()=>new T.ShapeGeometry(archShape(half,spring),28),[]);
+  const reveal=useMemo(()=>{
+    const outer=archShape(half+.22,spring);
+    outer.holes.push(new T.Path(archShape(half,spring).getPoints(40)));
+    return new T.ExtrudeGeometry(outer,{depth:.3,bevelEnabled:false});
+  },[]);
+  useEffect(()=>()=>{geo.dispose();reveal.dispose();},[geo,reveal]);
+  const nx=Math.sin(portal.yaw), nz=Math.cos(portal.yaw);
+  const stand=Math.max(0,screen.radius-Math.sqrt(Math.max(0,screen.radius**2-half*half)))+.3;
+  return <group position={[portal.x+nx*stand,base,portal.z+nz*stand]} rotation={[0,portal.yaw,0]}>
+    {/* The daylight in the opening, warm at the sill and cool at the head —
+        the same sky as outside, since that is what is behind it. */}
+    <mesh geometry={geo} raycast={()=>null} position={[0,0,-.1]}>
+      <meshBasicMaterial map={glass}/></mesh>
+    <mesh geometry={reveal} position={[0,0,-.06]} castShadow>
+      <meshStandardMaterial color={trimColor} roughness={.6}/></mesh>
+    {/* One mullion, so it reads as a window and not as a hole. */}
+    <mesh position={[0,spring*.52,.04]}><boxGeometry args={[.07,spring*1.04,.1]}/>
+      <meshStandardMaterial color={trimColor} roughness={.6}/></mesh>
+    {/* Daylight coming in through it, which is what lights the rotunda. */}
+    <pointLight position={[0,spring*.6,-2.4]} intensity={18} distance={15} decay={1.7} color="#fff0dd"/>
+  </group>;
+}
+
+// The cover: the first work behind this arch that has a picture, hung in a
+// gilt frame on the pier beside the opening.
+function Cover({screen,url}:{screen:Screen;url:string}){
   const tex=useLoader(T.TextureLoader,url);
-  const face=useMemo(()=>screenFace(screen,.16),[screen]);
+  const face=useMemo(()=>screenFace(screen,.145),[screen]);
   const image=tex.image as {width:number;height:number};
   const aspect=image?image.width/image.height:1.4;
-  const h=Math.min(2.1,2.4/Math.max(aspect,.7)), w=h*aspect;
+  const h=Math.min(2.2,2.5/Math.max(aspect,.7)), w=h*aspect;
   useEffect(()=>{tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;},[tex]);
-  return <group position={[face.x,screen.base+2.35,face.z]} rotation={[0,face.yaw,0]}>
-    {/* A thin lit edge rather than a frame: the picture should look lit from
-        within, since there is no lamp in this hall to light it from without. */}
-    <mesh position={[0,0,-.02]} raycast={()=>null}><planeGeometry args={[w+.1,h+.1]}/>
-      <meshBasicMaterial color={dim==='#ffffff'?'#8ea6d6':'#2b3450'} toneMapped={false} side={T.DoubleSide}/></mesh>
-    <mesh raycast={()=>null}><planeGeometry args={[w,h]}/>
-      <meshBasicMaterial map={tex} color={dim} toneMapped={false} side={T.DoubleSide}/></mesh>
+  return <group position={[face.x,screen.base+2.6,face.z]} rotation={[0,face.yaw,0]}>
+    <mesh position={[0,0,-.04]} castShadow><boxGeometry args={[w+.26,h+.26,.09]}/>
+      <meshStandardMaterial color="#c9a46a" roughness={.42} metalness={.55}/></mesh>
+    <mesh position={[0,0,.02]}><planeGeometry args={[w,h]}/>
+      <meshBasicMaterial map={tex} toneMapped={false}/></mesh>
   </group>;
 }
 
-// The name of the museum or exhibition, what is behind the doorway and how much
-// of it, on a plate above the opening. Self-lit, like every sign in this hall.
-function Sign({portal,entry,y,arc,dim}:{portal:Portal;entry:Entry;y:number;arc:number;dim:string}){
+// The name of the museum or exhibition, what is behind the arch and how much
+// of it, on a plate over the keystone.
+function Sign({portal,entry,y,arc}:{portal:Portal;entry:Entry;y:number;arc:number}){
   const texture=useMemo(()=>{
-    const c=document.createElement('canvas');c.width=1024;c.height=256;
+    const c=document.createElement('canvas');c.width=1024;c.height=250;
     const ctx=c.getContext('2d')!;
-    ctx.fillStyle=portal.open?'#080a12':'#0b0c11';ctx.fillRect(0,0,c.width,c.height);
-    ctx.fillStyle=portal.open?'#9fb6e4':'#4b5163';
-    ctx.font='28px Georgia';ctx.fillText(portal.open?'ENTRANCE':'NOT YET BUILT',46,62);
+    ctx.fillStyle=portal.open?'#fbf1ea':'#efe3dd';ctx.fillRect(0,0,c.width,c.height);
+    ctx.fillStyle=portal.open?'#a8737f':'#b3a49e';
+    ctx.font='27px Georgia';ctx.fillText(portal.open?'ENTRANCE':'NOT YET BUILT',46,60);
     ctx.textAlign='right';
-    ctx.font='30px "Fancy-FreeFont1",sans-serif';
-    ctx.fillText(entry.count+' 件展品',978,62);
-    ctx.textAlign='left';
-    ctx.fillRect(46,84,932,2);
-    ctx.fillStyle=portal.open?'#f2f5ff':'#6a7183';
-    ctx.font='74px "Fancy-FreeFont1",serif';ctx.fillText(portal.name,46,176,920);
+    ctx.font='29px "Fancy-FreeFont1",sans-serif';
+    ctx.fillText(entry.count+' 件展品',978,60);
+    ctx.textAlign='left';ctx.fillRect(46,82,932,1.6);
+    ctx.fillStyle=portal.open?'#4a3038':'#8d7f79';
+    ctx.font='72px "Fancy-FreeFont1",serif';ctx.fillText(portal.name,46,172,920);
     if(portal.blurb){
-      ctx.fillStyle=portal.open?'#90a3cb':'#555b6b';
-      ctx.font='30px "Fancy-FreeFont1",sans-serif';ctx.fillText(portal.blurb,48,226,916);
+      ctx.fillStyle=portal.open?'#8d6671':'#a2938d';
+      ctx.font='29px "Fancy-FreeFont1",sans-serif';ctx.fillText(portal.blurb,48,222,916);
     }
     const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t;
   },[portal.name,portal.blurb,portal.open,entry.count]);
   useEffect(()=>()=>texture.dispose(),[texture]);
-  // A flat plate on a curved wall has to stand clear of the arc's sagitta over
-  // its own width, or its ends sink into the screen.
-  const width=3.6, stand=.34+Math.max(0,arc-Math.sqrt(Math.max(0,arc*arc-width*width/4)));
+  const width=3.8, stand=.42+Math.max(0,arc-Math.sqrt(Math.max(0,arc*arc-width*width/4)));
   return <mesh raycast={()=>null}
     position={[portal.x+Math.sin(portal.yaw)*stand,y,portal.z+Math.cos(portal.yaw)*stand]}
     rotation={[0,portal.yaw,0]}>
-    <planeGeometry args={[width,.9]}/>
-    <meshBasicMaterial map={texture} color={dim} toneMapped={false} side={T.DoubleSide}/>
+    <planeGeometry args={[width,.93]}/>
+    <meshBasicMaterial map={texture} toneMapped={false} side={T.DoubleSide}/>
   </mesh>;
 }
 
-// Everything about an entrance that emits light. Drawn twice: once standing on
-// the deck, and once flipped below it, which is the hall's reflection — real
-// mirroring would need a second render pass, and there is nothing in this hall
-// worth reflecting except the light.
-function Lit({screen,portal,entry,echo=false}:{screen:Screen;portal:Portal;entry:Entry;echo?:boolean}){
-  // Warm but not white: the doorway is a lit room seen from a dark one, and
-  // bloom will carry it the rest of the way. The reflected copy is mirrored
-  // about the floor, which turns the gradient upside down with it — so it
-  // carries its own, reversed, and fades away from the floor line as a
-  // reflection on stone does.
-  const glow=useGradient(echo
-    ?[[0,'#1a1a18'],[.5,'#6b6252'],[1,'#b9a98c']]
-    :[[0,'#ffeed2'],[.5,'#f0d8a9'],[1,'#ae8d5d']]);
-  const dim=echo?'#8d9bbb':'#ffffff';
-  return <group>
-    {screen.open&&<mesh raycast={()=>null}
-      position={[portal.x,portal.base+portal.height/2,portal.z]} rotation={[0,portal.yaw,0]}>
-      <planeGeometry args={[portal.width,portal.height]}/>
-      <meshBasicMaterial map={glow} color={dim} toneMapped={false} fog={false} side={T.DoubleSide}/>
-    </mesh>}
-    {/* A picture reflects far less than a lit opening does, so its echo is
-        dimmer than the doorway's rather than sharing one setting. */}
-    {entry.cover&&<Cover screen={screen} url={entry.cover} dim={echo?'#4b5468':dim}/>}
-    {/* The sign is not reflected: its mirror would hang below the deck's own
-        depth and be seen from across the hall, upside down in mid-air. */}
-    {!echo&&<Sign portal={portal} entry={entry} arc={screen.radius} dim={dim}
-      y={portal.base+portal.height+.78}/>}
+/**
+ * What the floor holds. Flat, unlit stand-ins for the arcade's masses, drawn
+ * upside down beneath it: mirroring the real meshes would invert their normals
+ * and light them from the inside, and this costs one draw call each.
+ */
+function Reflection({bays,walls}:{bays:{screen:Screen;portal:Portal;tint:string}[];walls:ScreenSpec[]}){
+  return <group scale={[1,-1,1]}>
+    {walls.map((w,n)=>screenSegments(w,5).map((f,i)=>
+      <mesh key={'w'+n+'-'+i} position={f.center} rotation={[0,f.yaw,0]} raycast={()=>null}>
+        <boxGeometry args={f.size}/>
+        <meshBasicMaterial color="#f6e7e4" toneMapped={false}/></mesh>))}
+    {bays.map(({screen,portal,tint})=>{
+      const half=screen.open?openingHalf(screen,portal.width):0;
+      const parts=screen.open
+        ? [...screenSegments(screen,5,0,.5-half),...screenSegments(screen,5,.5+half,1)]
+        : screenSegments(screen,11);
+      return <group key={'r'+screen.id}>
+        {parts.map((f,i)=><mesh key={i} position={f.center} rotation={[0,f.yaw,0]} raycast={()=>null}>
+          <boxGeometry args={f.size}/>
+          <meshBasicMaterial color="#f6e7e4" toneMapped={false}/></mesh>)}
+        {screen.open&&<mesh raycast={()=>null} rotation={[0,portal.yaw,0]}
+          position={[portal.x-Math.sin(portal.yaw)*3.4,portal.base+2.4,portal.z-Math.cos(portal.yaw)*3.4]}>
+          <planeGeometry args={[portal.width+1.4,5.6]}/>
+          <meshBasicMaterial color={tint} toneMapped={false} side={T.DoubleSide}/></mesh>}
+      </group>;
+    })}
   </group>;
 }
 
-// The screen itself: a dark slab, with a doorway cut out of the geometry rather
-// than painted on it, and a lit line along the top edge. The only part of this
-// hall that is lit by a lamp is the floor immediately in front of a doorway.
-function Slab({screen,portal}:{screen:Screen;portal:Portal}){
-  const half=screen.open?openingHalf(screen,portal.width):0;
-  const {solid,header}=useMemo(()=>({
-    solid:screen.open
-      ? [...screenSegments(screen,7,0,.5-half),...screenSegments(screen,7,.5+half,1)]
-      : screenSegments(screen,14),
-    header:screen.open?screenSegments(screen,3,.5-half,.5+half):[],
-  }),[screen,half]);
-  const cap=useMemo(()=>screenSegments(screen,14),[screen]);
-  const lift=portal.height+(screen.height-portal.height)/2;
-  const stone=screen.open?'#14161f':'#0e0f15';
-  return <group>
-    {solid.map((f,i)=><mesh key={i} position={f.center} rotation={[0,f.yaw,0]} receiveShadow castShadow>
-      <boxGeometry args={f.size}/>
-      <meshStandardMaterial color={stone} roughness={.42} metalness={.3} envMapIntensity={.9}/>
-    </mesh>)}
-    {header.map((f,i)=><mesh key={'head'+i} rotation={[0,f.yaw,0]} castShadow
-      position={[f.center[0],screen.base+lift,f.center[2]]}>
-      <boxGeometry args={[f.size[0],screen.height-portal.height,f.size[2]]}/>
-      <meshStandardMaterial color={stone} roughness={.42} metalness={.3} envMapIntensity={.9}/>
-    </mesh>)}
-    {/* The lit top edge. An open entrance glows cold-white; one that is not
-        built yet is capped in dead grey and says so on its sign. */}
-    {cap.map((f,i)=><mesh key={'cap'+i} rotation={[0,f.yaw,0]} raycast={()=>null}
-      position={[f.center[0],screen.base+screen.height+.05,f.center[2]]}>
-      <boxGeometry args={[f.size[0]+.07,.055,f.size[2]]}/>
-      {screen.open
-        ? <meshBasicMaterial color="#b9ccf5" toneMapped={false} fog={false}/>
-        : <meshStandardMaterial color="#1b1d24" roughness={.8}/>}
-    </mesh>)}
-  </group>;
-}
-
-function Entrance({screen,portal,entry}:{screen:Screen;portal:Portal;entry:Entry}){
-  const nx=Math.sin(portal.yaw), nz=Math.cos(portal.yaw);
-  return <group>
-    <Slab screen={screen} portal={portal}/>
-    {/* The doorway answers a tap, so a phone can visit the whole museum without
-        ever touching the direction pad. The screen around it does not. */}
-    {screen.open
-      ? <group userData={{portal:portal.id}}>
-          <Lit screen={screen} portal={portal} entry={entry}/>
-          {/* Warm light spilling out onto the cold deck. This is the only lamp
-              in the hall, and it is what tells the visitor a doorway leads
-              somewhere brighter than where they are standing. */}
-          {/* Both lamps are kept well off the deck: a light close to a glossy
-              floor burns a hard round highlight into it instead of a spill. */}
-          <pointLight position={[portal.x+nx*2.6,portal.base+portal.height*.62,portal.z+nz*2.6]}
-            intensity={46} distance={14} decay={1.8} color="#ffeccd"/>
-          <pointLight position={[portal.x+nx*1.1,portal.base+1.5,portal.z+nz*1.1]}
-            intensity={11} distance={8} decay={2} color="#ffe2b0"/>
-        </group>
-      : <Lit screen={screen} portal={portal} entry={entry}/>}
+// A sculpture on a plinth, standing in the gap between two arches. Pale stone
+// rather than bronze: in this room the dark metal of the galleries would be
+// the only black thing in sight.
+function Standing({plinth,seed}:{plinth:Plinth;seed:number}){
+  const geo=useMemo(ribbon,[]);
+  useEffect(()=>()=>geo.dispose(),[geo]);
+  const stone=useTexture(marble,256,1);
+  const {x,z,base,radius,height,turn}=plinth;
+  return <group position={[x,base,z]} rotation={[0,turn+seed,0]}>
+    <mesh position={[0,.07,0]} receiveShadow castShadow>
+      <cylinderGeometry args={[radius+.1,radius+.14,.14,28]}/>
+      <meshStandardMaterial color="#f3e2dd" roughness={.7}/></mesh>
+    <mesh position={[0,height/2,0]} receiveShadow castShadow>
+      <cylinderGeometry args={[radius,radius,height,28]}/>
+      <meshStandardMaterial map={stone} color="#fbeeea" roughness={.52} envMapIntensity={1.2}/></mesh>
+    <mesh position={[0,height+.06,0]} castShadow>
+      <cylinderGeometry args={[radius+.1,radius+.06,.12,28]}/>
+      <meshStandardMaterial color="#fdf5f1" roughness={.6}/></mesh>
+    <mesh geometry={geo} position={[0,height+1.18,0]} rotation={[0,-.3+seed,-.12]} scale={.92}
+      castShadow receiveShadow>
+      <meshStandardMaterial color="#fbf2ee" roughness={.34} metalness={.04}
+        envMapIntensity={1.7} side={T.DoubleSide}/></mesh>
   </group>;
 }
 
 export function Dreamscape({plan,layout}:{plan:Building;layout:Layout}){
   const rooms=layout.rooms, hall=plan.hall, doors=portals(rooms);
   const {collection}=useRegistry();
-  // What each doorway says about itself is read off the exhibition, so hanging
-  // a work counts it at its entrance without anything being wired by hand.
+  // What each arch says about itself is read off the exhibition, so hanging a
+  // work counts it at its entrance without anything being wired by hand.
   const entries=useMemo(()=>new Map(rooms.map(room=>
     [room.id,entranceFacts(layout,collection,room)] as const)),[rooms,layout,collection]);
-  const lit=screens(rooms).map(s=>({screen:s,portal:doors.find(p=>p.id===s.id)!,
-    entry:entries.get(s.id)??{count:0}}));
+  const bays=screens(rooms).map((s,i)=>({screen:s,portal:doors.find(p=>p.id===s.id)!,
+    entry:entries.get(s.id)??{count:0}, tint:alcove[i%alcove.length]}));
+  const stands=hallPlinths(rooms), walls=windowBays(rooms);
   return <>
-    {/* The hall's own air. Near-black and cold, and dense enough that the far
-        side of the deck is already dissolving — it is a dreamscape, so distance
-        is suggested rather than drawn. */}
-    <color attach="background" args={['#01020a']}/>
-    <fogExp2 attach="fog" args={['#050811',.021]}/>
-    {/* No sun and no sky. A trace of cold ambient keeps the slabs from reading
-        as pure black silhouettes, and everything else is doorway light. */}
-    <ambientLight intensity={.19} color="#6d84b8"/>
-    {/* One cold source high over the middle, so the deck has a sheen to it and
-        the visitor can see the floor they are standing on. */}
-    <spotLight position={[hall.cx,24,hall.cz]} angle={.92} penumbra={1} intensity={2600}
-      distance={62} decay={1.35} color="#b8caf0" castShadow
-      shadow-mapSize={[1024,1024]} shadow-bias={-.0006}/>
-    <Void hall={hall}/>
-    <Deck hall={hall}/>
-    <Dust hall={hall}/>
-    <Fragments hall={hall}/>
-    {/* The reflection, under the deck and dimmed, drawn before the deck's own
-        transparent surface so it shows through it. */}
-    <group scale={[1,-1,1]}>
-      {lit.map(e=><Lit key={'echo-'+e.screen.id} {...e} echo/>)}
-    </group>
-    {/* One screen and one doorway per museum or exhibition: everything here is
-        derived from the room data, so a category added in the studio brings its
-        own entrance with it. */}
-    {lit.map(e=><Entrance key={e.screen.id} {...e}/>)}
+    {/* Dawn in a marble room: bright, warm, and almost without shadow, which
+        is the opposite of everything a gallery wants and the reason the two
+        are never mounted at the same time. */}
+    <color attach="background" args={['#eed3da']}/>
+    <fogExp2 attach="fog" args={['#f0dade',.0040]}/>
+    {/* Dawn, not noon. The first pass lit the stone as brightly as the sky and
+        the whole rotunda clipped to one flat pink; the range has to be left
+        for the arches to be read by. */}
+    <hemisphereLight args={['#fdeee8','#f6ded7',1.18]}/>
+    <ambientLight intensity={.18} color="#fde8e0"/>
+    {/* A second, weaker sun from the other side. With one the far half of the
+        rotunda was lit only by the floor's bounce and went grey. */}
+    <directionalLight position={[hall.cx-18,20,hall.cz-14]} intensity={.62} color="#f6e4ee"/>
+    <directionalLight position={[hall.cx+16,26,hall.cz+10]} intensity={2.75} color="#fff6ea"
+      castShadow shadow-mapSize={[2048,2048]}
+      shadow-camera-left={-30} shadow-camera-right={30}
+      shadow-camera-top={30} shadow-camera-bottom={-30}
+      shadow-camera-far={90} shadow-normalBias={.03} shadow-bias={-.0004}/>
+    <Sky hall={hall}/>
+    <Floor hall={hall}/>
+    <Reflection bays={bays} walls={walls}/>
+    {walls.map((w,i)=><WindowBay key={'win'+i} bay={w}/>)}
+    {bays.map(b=><Bay key={b.screen.id} {...b}/>)}
+    {stands.map((p,i)=><Standing key={p.id} plinth={p} seed={i*1.4}/>)}
   </>;
 }

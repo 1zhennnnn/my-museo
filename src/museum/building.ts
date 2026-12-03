@@ -25,9 +25,9 @@ export const openingRooms:GalleryRoom[]=[
    placeholder:true,blurb:'示範分類 · 尚未建置'},
 ];
 
-// THE HALL. Not a room: a lit platform standing in a dark void, with no walls
-// and no upper storey. The edge of the floor is the edge of the space, and
-// everything on it is either a screen or a way out of it.
+// THE HALL. A rotunda of pale marble: a ring of arches standing on a polished
+// floor, one bay for every museum or exhibition. The floor's edge is the edge
+// of the space, and everything on it is either an arch or a way out of it.
 export const hall={cx:0,cz:-300,base:0};
 /** The chord a screen takes up, and the clear space wanted between two. */
 const screenArc=8.2, screenChord=2*screenArc*Math.sin(.78), apron=7.5;
@@ -87,7 +87,12 @@ function fan(rooms:GalleryRoom[]){
   const n=rooms.length||1, step=2*Math.PI/Math.max(n,5);
   return rooms.map((room,i)=>({room,angle:Math.PI+(i-(n-1)/2)*step,step}));
 }
-export const portalWidth=3.8, portalHeight=4.3, screenHeight=6.4;
+// The arcade. Each museum or exhibition is one bay of it: a round-arched
+// opening between two piers, with a spandrel and a clerestory window above.
+// `screenHeight` is the wall up to the cornice, `portalHeight` the springing
+// line of the arch, and the arch itself is a half-round on the opening.
+export const portalWidth=4.2, portalHeight=4.4, screenHeight=11.4;
+export const archRise=portalWidth/2;
 
 // Curved screens standing on the platform, one per museum or exhibition. The
 // concave face looks back at the visitor, and the one that leads somewhere has
@@ -101,6 +106,26 @@ export function screens(rooms:GalleryRoom[]):Screen[]{
     return {id:room.id,name:room.name,floor:room.floor,blurb:room.blurb,
       open:!room.placeholder,
       x:h.cx+Math.sin(angle)*reach, z:h.cz+Math.cos(angle)*reach, base:h.base,
+      facing:angle+Math.PI, radius:screenArc,
+      span:2*Math.asin(Math.min(.96,chord/(2*screenArc))),
+      height:screenHeight, thickness:.56};
+  });
+}
+
+/**
+ * The rest of the ring. The fan lays the galleries out over `max(n,5)` places
+ * and uses the first n of them; the places left over are not gaps in the open
+ * air but bays of the same arcade, carrying a tall window instead of a door.
+ * Without them the rotunda was three walls standing apart in mist, which is
+ * why it read as haze rather than as a room.
+ */
+export function windowBays(rooms:GalleryRoom[]):ScreenSpec[]{
+  const h=hallOf(rooms), reach=hallReach(rooms);
+  const n=rooms.length||1, slots=Math.max(n,5), step=2*Math.PI/slots;
+  const chord=Math.min(screenChord,step*reach*.78);
+  return Array.from({length:slots-n},(_,k)=>{
+    const angle=Math.PI+(n+k-(n-1)/2)*step;
+    return {x:h.cx+Math.sin(angle)*reach, z:h.cz+Math.cos(angle)*reach, base:h.base,
       facing:angle+Math.PI, radius:screenArc,
       span:2*Math.asin(Math.min(.96,chord/(2*screenArc))),
       height:screenHeight, thickness:.56};
@@ -165,6 +190,22 @@ export function hallReturn(rooms:GalleryRoom[],id:string):Destination{
     yaw:inward+Math.PI};
 }
 
+/**
+ * What stands on the rotunda floor: one plinth in the gap between each pair of
+ * neighbouring arches. Derived from the same fan the arcade is, so the room
+ * furnishes itself as categories are added, and listed here rather than in the
+ * scene so the block you walk into is the block you can see.
+ */
+export function hallPlinths(rooms:GalleryRoom[]){
+  const h=hallOf(rooms), reach=hallReach(rooms), bays=fan(rooms);
+  return bays.slice(0,-1).map(({angle,step},i)=>{
+    const a=angle+step/2, r=reach-3.6;
+    return {id:'plinth-'+i, x:h.cx+Math.sin(a)*r, z:h.cz+Math.cos(a)*r, base:h.base,
+      radius:.62, height:1.18, turn:a};
+  });
+}
+export type Plinth=ReturnType<typeof hallPlinths>[number];
+
 export function box(x:number,y:number,z:number,w:number,h:number,d:number):BoxSpec{
   return {center:[x,y,z],size:[w,h,d]};
 }
@@ -193,12 +234,15 @@ export function museumPlan(rooms:GalleryRoom[]){
   // A screen collides over the arc it is drawn over, and the doorway is left
   // out of both. The header above the doorway is above a standing head, so it
   // never enters the walk test.
-  const screenBoxes=screens(rooms).flatMap(s=>{
+  const screenBoxes=[...windowBays(rooms).flatMap(s=>screenFootprints(s,24)),
+    ...screens(rooms).flatMap(s=>{
     if(!s.open)return screenFootprints(s,24);
     const half=openingHalf(s,portalWidth);
     return [...screenFootprints(s,14,0,.5-half),...screenFootprints(s,14,.5+half,1)];
-  });
-  const obstacles=[...[...walls,...pedestals].map(b=>({
+  })];
+  const stands=hallPlinths(rooms).map(p=>
+    box(p.x,p.base+p.height/2,p.z,p.radius*1.8,p.height,p.radius*1.8));
+  const obstacles=[...[...walls,...pedestals,...stands].map(b=>({
     ...footprint(b),bottom:b.center[1]-b.size[1]/2,top:b.center[1]+b.size[1]/2,
   })),...screenBoxes];
   return {hall,galleries,walls,obstacles};
