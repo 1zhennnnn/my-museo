@@ -8,7 +8,7 @@ import type {Layout, SlotId, Stop} from './exhibition';
 import {destinations,museumPlan,portals,space,walkStep,hallEntry,hallFacing,hallOverview,type Building} from './building';
 import {getSlots} from './exhibition';
 import {Registry} from './Registry';
-import {Bloom,EffectComposer,SSAO,Vignette} from '@react-three/postprocessing';
+import {Bloom,BrightnessContrast,EffectComposer,HueSaturation,SSAO,Vignette} from '@react-three/postprocessing';
 import {BlendFunction} from 'postprocessing';
 import type {Catalog,Vec3,WorkId} from './collection';
 import {advance,easeBoth,finish,newOpening,type Opening} from './intro';
@@ -365,6 +365,8 @@ export default function Viewer(props:Controls){
       ? <EffectComposer key="gallery" enableNormalPass multisampling={4}>
           <SSAO blendFunction={BlendFunction.MULTIPLY} samples={16} rings={4}
             radius={.18} intensity={2.2} luminanceInfluence={.65} bias={.035}/>
+          <BrightnessContrast brightness={.02} contrast={.08}/>
+          <HueSaturation hue={0} saturation={.07}/>
         </EffectComposer>
       : <EffectComposer key="hall" enableNormalPass multisampling={4}>
           <SSAO blendFunction={BlendFunction.MULTIPLY} samples={16} rings={4}

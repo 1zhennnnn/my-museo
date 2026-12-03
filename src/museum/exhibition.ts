@@ -1,5 +1,5 @@
-import { collection, isFlat, worksIn, type Catalog, type Vec3, type WorkId } from './collection';
-import {contains,openingRooms,space,suites,type GalleryRoom} from './building';
+import { collection, isFlat, worksIn, type Catalog, type Vec3, type WorkId } from './collection.ts';
+import {contains,openingRooms,space,suites,type GalleryRoom} from './building.ts';
 
 export type SlotId = string;
 export type Frame = 'wood' | 'dark' | 'none';

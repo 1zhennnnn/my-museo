@@ -12,70 +12,62 @@ import {returnPortals,space,type Building,type Portal} from './building';
 import {useRegistry} from './Registry';
 import {ribbon} from './ribbon';
 import {Wisteria} from './Foliage';
+import {sharedSurface,sharedTexture,stoneGrain,type Surface} from './surfaces';
 
-function Block({p,s,color,map}:{p:Vec3;s:Vec3;color?:string;map?:T.Texture}){
+function Block({p,s,color,skin}:{p:Vec3;s:Vec3;color?:string;skin?:Surface}){
   return <mesh position={p} castShadow receiveShadow><boxGeometry args={s}/>
-    <meshStandardMaterial color={color??'white'} map={map??null} roughness={.87}/></mesh>;
+    {skin
+      ? <meshStandardMaterial color={color??'white'} map={skin.map}
+          normalMap={skin.normalMap} normalScale={new T.Vector2(.4,.4)}
+          roughnessMap={skin.roughnessMap}/>
+      : <meshStandardMaterial color={color??'white'} roughness={.87}/>}
+  </mesh>;
 }
 
 // Warm cream plaster for the walls, after the reference, which has no white
 // anywhere — the pictures carry the contrast against a warm ground, not a
 // cold one. Procedural because the rooms are generated from the visitor's own
 // data and there is no model file to texture.
-function limestone(){
-  const canvas=document.createElement('canvas'); canvas.width=canvas.height=512;
-  const ctx=canvas.getContext('2d')!;
-  const img=ctx.createImageData(512,512);
+function limestone(ctx:CanvasRenderingContext2D,size:number){
+  const img=ctx.createImageData(size,size);
   let seed=47;
   function random(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
-  for(let y=0;y<512;y++) for(let x=0;x<512;x++){
-    const i=(y*512+x)*4;
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++){
+    const i=(y*size+x)*4;
     const n=(random()-.5)*13+2*Math.sin(y/7+Math.sin(x/32))+2.8*Math.sin((x+y)/37);
     const v=238+n;
     img.data.set([v,v-7,v-16,255],i);
   }
   ctx.putImageData(img,0,0);
-  const texture=new T.CanvasTexture(canvas);
-  texture.wrapS=texture.wrapT=T.RepeatWrapping; texture.repeat.set(3,2);
-  texture.colorSpace=T.SRGBColorSpace; texture.anisotropy=4;
-  return texture;
 }
 
 /** The floor of a gallery: rose marble, as in the reference, lightly veined. */
-function roseMarble(){
-  const c=document.createElement('canvas');c.width=c.height=512;
-  const ctx=c.getContext('2d')!;
-  ctx.fillStyle='#e7d3dc';ctx.fillRect(0,0,512,512);
+function roseMarble(ctx:CanvasRenderingContext2D,size:number){
+  ctx.fillStyle='#e7d3dc';ctx.fillRect(0,0,size,size);
   let seed=3301;
   const roll=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
   for(let i=0;i<22;i++){
     ctx.beginPath();
-    let x=roll()*512,y=roll()*512;
+    let x=roll()*size,y=roll()*size;
     ctx.moveTo(x,y);
     for(let k=0;k<20;k++){x+=(roll()-.35)*42;y+=(roll()-.5)*26;ctx.lineTo(x,y);}
     ctx.strokeStyle=i%3?'#ffffff80':'#c5a2b45e';
     ctx.lineWidth=.5+roll()*2.1;ctx.stroke();
   }
-  const t=new T.CanvasTexture(c);
-  t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(9,7);
-  t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t;
 }
 
 /** What is above the glazing: sky, and the blossom the reference has in it. */
-function skylight(){
-  const c=document.createElement('canvas');c.width=256;c.height=256;
-  const ctx=c.getContext('2d')!;
-  const g=ctx.createLinearGradient(0,0,0,256);
+function skylight(ctx:CanvasRenderingContext2D,size:number){
+  const g=ctx.createLinearGradient(0,0,0,size);
   g.addColorStop(0,'#bcd9f4');g.addColorStop(.5,'#e3d4ee');g.addColorStop(1,'#fbdce4');
-  ctx.fillStyle=g;ctx.fillRect(0,0,256,256);
+  ctx.fillStyle=g;ctx.fillRect(0,0,size,size);
   let seed=6677;
   const roll=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
   for(let i=0;i<120;i++){
-    const x=roll()*256,y=roll()*256,r=2+roll()*7;
+    const x=roll()*size,y=roll()*size,r=2+roll()*7;
     ctx.fillStyle=roll()>.4?'#f6c9d8bb':'#ffffffa8';
     ctx.beginPath();ctx.ellipse(x,y,r,r*.7,roll()*3,0,6.3);ctx.fill();
   }
-  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;
 }
 
 const plaqueFont='"Fancy-FreeFont1"';
@@ -148,14 +140,14 @@ function SculpturePhoto({work}:{work:Work}){
   return <mesh position={[0,h/2,0]}><planeGeometry args={[w,h]}/>
     <meshBasicMaterial map={texture} side={T.DoubleSide} toneMapped={false}/></mesh>;
 }
-function Sculpture({stone,item,id}:{stone:T.Texture;item?:Placement;id:string}){
+function Sculpture({stone,item,id}:{stone:Surface;item?:Placement;id:string}){
   const {slots,collection}=useRegistry();
   const [x,y,z]=slots[id].center;
   const geo=useMemo(ribbon,[]);
   useEffect(()=>()=>geo.dispose(),[geo]);
   return <group position={[x,y-1.85,z]} userData={{work:item?.work,slot:id}}>
     <Block p={[0,.045,0]} s={[1.36,.09,1.36]} color="#8c8274"/>
-    <Block p={[0,.49,0]} s={[1.48,.88,1.48]} map={stone}/>
+    <Block p={[0,.49,0]} s={[1.48,.88,1.48]} skin={stone}/>
     {item && <><Block p={[0,.945,0]} s={[.68,.04,.56]} color="#504235"/>
     <group position={[0,.965,0]} rotation={[0,T.MathUtils.degToRad(item.angle),0]} scale={item.scale}>
     {collection[item.work].image
@@ -262,7 +254,7 @@ function Roof({g,sky}:{g:Building['galleries'][number];sky:T.Texture}){
       <boxGeometry args={[glazed,.06,.1]}/>
       <meshStandardMaterial color="#fdf6ee" roughness={.7}/></mesh>)}
     {/* Daylight out of the opening, which is most of the light in this room. */}
-    {[-.3,0,.3].map(f=><pointLight key={f} color="#fff3e2" intensity={46} distance={22} decay={1.6}
+    {[-.3,0,.3].map(f=><pointLight key={f} color="#fff3e2" intensity={30} distance={20} decay={1.7}
       position={[midX,top-1.4,midZ+depth*f]}/>)}
   </group>;
 }
@@ -332,26 +324,31 @@ function RoomBench({g}:{g:Building['galleries'][number]}){
 
 export function Gallery({plan,layout,editing}:{plan:Building;layout:Layout;editing:boolean}){
   const {slots}=useRegistry(), slotIds=Object.keys(slots);
-  const plaster=useMemo(()=>limestone(),[]);
-  const floor=useMemo(()=>roseMarble(),[]);
-  const sky=useMemo(()=>skylight(),[]);
-  useEffect(()=>()=>{plaster.dispose();floor.dispose();sky.dispose();},[plaster,floor,sky]);
+  // Shared by name across every gallery and every mount: a room's plaster is
+  // a property of the museum, not of the component that asked for it first.
+  const plaster=sharedSurface('gallery-plaster',()=>({draw:limestone,size:512,
+    repeat:[3,2],relief:.5,gloss:[.8,.95]}));
+  const floor=sharedSurface('gallery-floor',()=>({draw:roseMarble,size:512,
+    repeat:[9,7],relief:.7,gloss:[.26,.46],height:stoneGrain}));
+  const sky=sharedTexture('gallery-skylight',skylight,256,[1,1]);
   return <>
     {/* A warm room lit from above. The old version was a cold white box with
         track lighting; the reference has cream plaster, a rose marble floor
         and one long skylight, and the pictures read against warm, not white. */}
     <color attach="background" args={['#efe2d6']}/>
     <fogExp2 attach="fog" args={['#eadcd2',.0035]}/>
-    <hemisphereLight args={['#fff4e8','#e4cdd2',1.25]}/>
-    <ambientLight intensity={.16} color="#fff0e4"/>
-    <directionalLight position={[-4.8,5.4,3.8]} intensity={1.1} color="#fff1dd" castShadow
+    <hemisphereLight args={['#fff4e8','#e4cdd2',.86]}/>
+    <ambientLight intensity={.1} color="#fff0e4"/>
+    <directionalLight position={[-4.8,5.4,3.8]} intensity={.8} color="#fff1dd" castShadow
       shadow-mapSize={[2048,2048]} shadow-camera-left={-16} shadow-camera-right={16}
       shadow-camera-top={16} shadow-camera-bottom={-16} shadow-normalBias={.022} shadow-bias={-.00015}/>
-    {plan.walls.map((b,i)=><Block key={i} p={b.center} s={b.size} map={plaster}/>)}
+    {plan.walls.map((b,i)=><Block key={i} p={b.center} s={b.size} skin={plaster}/>)}
     {plan.galleries.map(g=><group key={g.id}>
       <mesh position={[(g.minX+g.maxX)/2,g.base+.003,(g.minZ+g.maxZ)/2]} rotation={[-Math.PI/2,0,0]} receiveShadow>
         <planeGeometry args={[space.width,g.maxZ-g.minZ]}/>
-        <meshStandardMaterial map={floor} roughness={.19} metalness={.26} envMapIntensity={1.2}/></mesh>
+        <meshStandardMaterial map={floor.map} normalMap={floor.normalMap}
+          normalScale={new T.Vector2(.3,.3)} roughnessMap={floor.roughnessMap}
+          metalness={.16} envMapIntensity={.9}/></mesh>
       <Roof g={g} sky={sky}/>
       <Enfilade g={g}/>
       <RoomBench g={g}/>

@@ -3,7 +3,7 @@
 // one carries a doorway. Each screen is faceted into short segments so the
 // visible geometry and the axis-aligned collision boxes are the same shape —
 // no invisible walls, and no wall where an opening is drawn.
-import type { BoxSpec, Bounds } from './room';
+import type { BoxSpec, Bounds } from './room.ts';
 
 export interface ScreenSpec {
   /** Mid-point of the concave face, at floor level. */

@@ -4,7 +4,7 @@
 // it: nothing led there, the studio no longer opened in it, and keeping it in
 // the scene forced the dreamscape to share its cream sky and brown fog.
 // Coordinates are metres, Y is up.
-import type { Vec3 } from './collection';
+import type { Vec3 } from './collection.ts';
 export interface BoxSpec { center: Vec3; size: Vec3 }
 export interface Bounds { minX: number; maxX: number; minZ: number; maxZ: number }
 

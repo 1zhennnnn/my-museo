@@ -13,6 +13,7 @@ import {archRise,hallBench,hallPlinths,portalHeight,portalWidth,portals,screens,
 import {openingHalf,screenFace,screenSegments,type ScreenSpec} from './screen';
 import {useRegistry} from './Registry';
 import {entranceFacts,type Layout} from './exhibition';
+import {sharedSurface,sharedTexture,stoneGrain,type Surface} from './surfaces';
 import {ArtCube} from './ArtCube';
 import {Wisteria} from './Foliage';
 import type {Opening} from './intro';
@@ -30,19 +31,14 @@ const alcove=['#f0c3ca','#d5c6ec','#c7dccb','#f2d8bc','#c6d8ee','#e6c9e2'];
 
 // ---------------------------------------------------------------- materials
 
-function useTexture(draw:(ctx:CanvasRenderingContext2D,size:number)=>void,size=512,repeat=1){
-  const tex=useMemo(()=>{
-    const c=document.createElement('canvas');c.width=c.height=size;
-    draw(c.getContext('2d')!,size);
-    const t=new T.CanvasTexture(c);
-    t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;
-    t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(repeat,repeat);
-    return t;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[size,repeat]);
-  useEffect(()=>()=>tex.dispose(),[tex]);
-  return tex;
-}
+/**
+ * Painted textures, shared by name. These used to be memoised per component
+ * instance, so every bay and every loggia baked its own copy of the same
+ * plaster; the museum has perhaps four distinct surfaces and was making
+ * twenty-five of them, each with a wrapped Sobel pass over every pixel.
+ */
+const texture=(key:string,draw:(ctx:CanvasRenderingContext2D,size:number)=>void,
+  size=512,repeat=1)=>sharedTexture(key,draw,size,[repeat,repeat]);
 const dice=(seed:number)=>{let n=seed>>>0;return ()=>((n=(n*1664525+1013904223)>>>0)/4294967296);};
 
 /** Rose marble: a pale ground with a few soft veins wandering across it. */
@@ -78,7 +74,7 @@ function plaster(ctx:CanvasRenderingContext2D,size:number){
 /** What is behind a pane of glass: the same dawn, in the little of it a
     window shows. */
 function useGlass(){
-  return useTexture((ctx,size)=>{
+  return texture('glass',(ctx,size)=>{
     const g=ctx.createLinearGradient(0,0,0,size);
     g.addColorStop(0,'#bcd3f0');g.addColorStop(.42,'#e7c8dd');
     g.addColorStop(.74,'#fbd5b8');g.addColorStop(1,'#fde8d6');
@@ -88,7 +84,7 @@ function useGlass(){
 
 /** The sky beyond the windows: dawn colours with a few soft clouds in them. */
 function useSky(){
-  return useTexture((ctx,size)=>{
+  return texture('sky',(ctx,size)=>{
     const g=ctx.createLinearGradient(0,0,0,size);
     g.addColorStop(0,'#74a9e4');g.addColorStop(.28,'#aeaae6');
     g.addColorStop(.5,'#eea6c3');g.addColorStop(.68,'#fcc39f');
@@ -121,7 +117,8 @@ function Sky({hall}:{hall:Hall}){
 // pass, and an arcade is simple enough to stand in for itself.
 function Floor({hall}:{hall:Hall}){
   const sides=64, reach=hall.radius/Math.cos(Math.PI/sides);
-  const stone=useTexture(marble,512,4);
+  const stone=sharedSurface('hall-floor',()=>({draw:marble,size:512,repeat:[5,5],
+    relief:.8,gloss:[.09,.26],height:stoneGrain}));
   return <group position={[hall.cx,hall.base,hall.cz]}>
     {/* The slab the floor is the top of, so the rim is an edge and not a hole. */}
     <mesh position={[0,-.9,0]} raycast={()=>null}>
@@ -135,8 +132,9 @@ function Floor({hall}:{hall:Hall}){
         the room's own light on it is both more legible and more honest. */}
     <mesh position={[0,.003,0]} rotation={[-Math.PI/2,0,0]} receiveShadow>
       <circleGeometry args={[reach,sides]}/>
-      <meshStandardMaterial map={stone} roughness={.17} metalness={.3}
-        envMapIntensity={1.25}/>
+      <meshStandardMaterial map={stone.map} normalMap={stone.normalMap}
+        normalScale={new T.Vector2(.34,.34)} roughnessMap={stone.roughnessMap}
+        metalness={.22} envMapIntensity={1.5}/>
     </mesh>
     {/* THE DAIS. A low disc of the same marble standing under whatever hangs
         over the middle of the room. 16 cm high, which is under the step the
@@ -146,7 +144,8 @@ function Floor({hall}:{hall:Hall}){
       <cylinderGeometry args={[4.3,4.42,.16,sides]}/>
       {/* Matte, unlike the floor around it. Polished, the sun burned a hole
           of pure white into the middle of it, right where the cube hangs. */}
-      <meshStandardMaterial map={stone} color="#f6e4e6" roughness={.66} metalness={.03}
+      <meshStandardMaterial map={stone.map} color="#f6e4e6" normalMap={stone.normalMap}
+        normalScale={new T.Vector2(.5,.5)} roughness={.66} metalness={.03}
         envMapIntensity={.7}/>
     </mesh>
     <mesh position={[0,.166,0]} rotation={[-Math.PI/2,0,0]} renderOrder={3} raycast={()=>null}>
@@ -210,7 +209,7 @@ const stoneColor='#f2e2da', trimColor='#fbf0e8';
 const loggiaHeight=3.7;
 function Loggia({bay}:{bay:ScreenSpec}){
   const base=bay.base+bay.height+.15;
-  const stone=useTexture(plaster,256,2), glass=useGlass();
+  const stone=texture('plaster-flat',plaster,256,2), glass=useGlass();
   const rail=useIridescence();
   const posts=useMemo(()=>screenSegments(bay,24),[bay]);
   const back=useMemo(()=>screenSegments(bay,22),[bay]);
@@ -261,7 +260,7 @@ function Loggia({bay}:{bay:ScreenSpec}){
 
 /** Mother-of-pearl, for the balustrade: a few hues sliding into each other. */
 function useIridescence(){
-  return useTexture((ctx,size)=>{
+  return texture('iridescence',(ctx,size)=>{
     const g=ctx.createLinearGradient(0,0,size,size);
     g.addColorStop(0,'#cfe6f7');g.addColorStop(.24,'#e4d4f3');
     g.addColorStop(.46,'#fbd9e6');g.addColorStop(.68,'#fdeacb');
@@ -293,24 +292,25 @@ function Bay({screen,portal,entry,tint}:{screen:Screen;portal:Portal;entry:Entry
   const architrave=useArchitrave(openHalf,spring,.3);
   const nx=Math.sin(portal.yaw), nz=Math.cos(portal.yaw);
   const at=(out:number):Vec3=>[portal.x+nx*out,portal.base,portal.z+nz*out];
-  const stone=useTexture(plaster,256,2);
+  const stone=sharedSurface('plaster',()=>({draw:plaster,size:256,repeat:[3,3],
+    relief:.55,gloss:[.78,.95]}));
+  const wall=(key:string|number)=>
+    <meshStandardMaterial key={key} map={stone.map} color={stoneColor}
+      normalMap={stone.normalMap} normalScale={new T.Vector2(.42,.42)}
+      roughnessMap={stone.roughnessMap}/>;
   return <group>
     {solid.map((f,i)=><mesh key={i} position={f.center} rotation={[0,f.yaw,0]} receiveShadow castShadow>
-      <boxGeometry args={f.size}/>
-      <meshStandardMaterial map={stone} color={stoneColor} roughness={.88}/>
+      <boxGeometry args={f.size}/>{wall('w')}
     </mesh>)}
     {/* Above the arch, up to the cornice. */}
     {header.map((f,i)=><mesh key={'h'+i} rotation={[0,f.yaw,0]} castShadow receiveShadow
       position={[f.center[0],portal.base+archTop+(screen.height-archTop)/2,f.center[2]]}>
-      <boxGeometry args={[f.size[0],screen.height-archTop,f.size[2]]}/>
-      <meshStandardMaterial map={stone} color={stoneColor} roughness={.88}/>
+      <boxGeometry args={[f.size[0],screen.height-archTop,f.size[2]]}/>{wall('h')}
     </mesh>)}
     {screen.open&&<>
       {/* The stonework around the opening, standing proud of the curve. */}
       <group position={at(plate+.02)} rotation={[0,portal.yaw,0]}>
-        <mesh geometry={tympanum} position={[0,0,-.55]} castShadow receiveShadow>
-          <meshStandardMaterial map={stone} color={stoneColor} roughness={.88}/>
-        </mesh>
+        <mesh geometry={tympanum} position={[0,0,-.55]} castShadow receiveShadow>{wall('t')}</mesh>
         <mesh geometry={architrave} position={[0,0,.1]} castShadow>
           <meshStandardMaterial color={trimColor} roughness={.62}/>
         </mesh>
@@ -340,8 +340,7 @@ function Bay({screen,portal,entry,tint}:{screen:Screen;portal:Portal;entry:Entry
     {!screen.open&&<group position={at(plate+.02)} rotation={[0,portal.yaw,0]}>
       <mesh geometry={architrave} position={[0,0,.1]}>
         <meshStandardMaterial color="#f8ece6" roughness={.74}/></mesh>
-      <mesh geometry={tympanum} position={[0,0,-.55]} receiveShadow>
-        <meshStandardMaterial map={stone} color={stoneColor} roughness={.88}/></mesh>
+      <mesh geometry={tympanum} position={[0,0,-.55]} receiveShadow>{wall('b')}</mesh>
       <mesh position={[0,archTop*.5,-.7]} raycast={()=>null} receiveShadow>
         <planeGeometry args={[openHalf*2,archTop]}/>
         <meshStandardMaterial color="#e6d6d4" roughness={.96}/></mesh>
@@ -376,7 +375,7 @@ function Bay({screen,portal,entry,tint}:{screen:Screen;portal:Portal;entry:Entry
  * arched window, which is what encloses the rotunda and lets the sky in.
  */
 function WindowBay({bay}:{bay:ScreenSpec}){
-  const stone=useTexture(plaster,256,2), glass=useGlass();
+  const stone=texture('plaster-flat',plaster,256,2), glass=useGlass();
   const wall=useMemo(()=>screenSegments(bay,22),[bay]);
   const half=1.18, spring=portalHeight-.1, inward=bay.facing;
   const nx=Math.sin(inward), nz=Math.cos(inward);
@@ -498,7 +497,8 @@ function Cover({screen,url}:{screen:Screen;url:string}){
   useEffect(()=>{tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;},[tex]);
   return <group position={[face.x,screen.base+2.6,face.z]} rotation={[0,face.yaw,0]}>
     <mesh position={[0,0,-.04]} castShadow><boxGeometry args={[w+.26,h+.26,.09]}/>
-      <meshStandardMaterial color="#c9a46a" roughness={.42} metalness={.55}/></mesh>
+      <meshStandardMaterial color="#c9a46a" roughness={.36} metalness={.78}
+        envMapIntensity={1.6}/></mesh>
     <mesh position={[0,0,.02]}><planeGeometry args={[w,h]}/>
       <meshBasicMaterial map={tex} toneMapped={false}/></mesh>
   </group>;
@@ -542,7 +542,7 @@ function Sign({portal,entry,y,arc}:{portal:Portal;entry:Entry;y:number;arc:numbe
 function Standing({plinth,seed,figure}:{plinth:Plinth;seed:number;figure:boolean}){
   const geo=useMemo(ribbon,[]);
   useEffect(()=>()=>geo.dispose(),[geo]);
-  const stone=useTexture(marble,256,1);
+  const stone=texture('marble-flat',marble,256,1);
   const {x,z,base,radius,height,turn}=plinth;
   return <group position={[x,base,z]} rotation={[0,turn+seed,0]}>
     <mesh position={[0,.07,0]} receiveShadow castShadow>
@@ -554,8 +554,11 @@ function Standing({plinth,seed,figure}:{plinth:Plinth;seed:number;figure:boolean
     <mesh position={[0,height+.06,0]} castShadow>
       <cylinderGeometry args={[radius+.1,radius+.06,.12,28]}/>
       <meshStandardMaterial color="#fdf5f1" roughness={.6}/></mesh>
-    <mesh geometry={geo} position={[0,height+1.18,0]} rotation={[0,-.3+seed,figure?.1:-.12]}
-      scale={figure?1.04:.88} castShadow receiveShadow>
+    {/* The nearest piece is the largest: it is the one the eye lands on
+        first and the one the frame crops. */}
+    <mesh geometry={geo} position={[0,height+(figure?1.34:1.02),0]}
+      rotation={[0,-.3+seed,figure?.1:-.12]} scale={figure?1.26:.8}
+      castShadow receiveShadow>
       <meshStandardMaterial color="#fbf2ee" roughness={.34} metalness={.04}
         envMapIntensity={1.7} side={T.DoubleSide}/></mesh>
   </group>;
@@ -636,7 +639,7 @@ export function Dreamscape({plan,layout,opening}:{plan:Building;layout:Layout;op
     {bays.map(b=><Bay key={b.screen.id} {...b}/>)}
     {[...bays.map(b=>b.screen as ScreenSpec),...walls].map((b,i)=>
       <Loggia key={'loggia'+i} bay={b}/>)}
-    {stands.map((p,i)=><Standing key={p.id} plinth={p} seed={i*1.4} figure={i%2===0}/>)}
+    {stands.map((p,i)=><Standing key={p.id} plinth={p} seed={i*1.4} figure={i===0}/>)}
     {/* Wisteria over the cornice of the two bays furthest to either side of
         the arrival view, which is where the reference hangs it: framing what
         you are looking at, not behind it and not behind you. */}

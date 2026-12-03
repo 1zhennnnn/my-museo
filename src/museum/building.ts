@@ -1,6 +1,6 @@
-import {footprint,eyeHeight,type Bounds,type BoxSpec} from './room';
-import type { Vec3 } from './collection';
-import {openingHalf,screenFootprints,type ScreenSpec} from './screen';
+import {footprint,eyeHeight,type Bounds,type BoxSpec} from './room.ts';
+import type { Vec3 } from './collection.ts';
+import {openingHalf,screenFootprints,type ScreenSpec} from './screen.ts';
 
 export type Floor = 1|2;
 // A gallery presents one museum, or one exhibition within it — the division
@@ -226,17 +226,48 @@ export function hallReturn(rooms:GalleryRoom[],id:string):Destination{
 }
 
 /**
- * What stands on the rotunda floor: one plinth in the gap between each pair of
- * neighbouring arches. Derived from the same fan the arcade is, so the room
- * furnishes itself as categories are added, and listed here rather than in the
- * scene so the block you walk into is the block you can see.
+ * WHAT STANDS ON THE FLOOR, and where.
+ *
+ * Furniture is composed, not derived. Galleries are data — how many there are
+ * decides how many arches there are — but a sculpture is scenery, and scenery
+ * is placed by eye. The reference's hall is deliberately asymmetric: a figure
+ * close to the camera on the left, cropped by the frame; a second piece much
+ * further back on the right; a bench in the middle distance. An earlier
+ * version put one plinth between every pair of arches, which produced a ring
+ * of identical objects at identical distances — tidy, and completely flat.
+ *
+ * So these are laid out in the frame of the arrival view: `ahead` is toward
+ * the middle of the room, `aside` is to the visitor's right.
  */
+function arrivalFrame(rooms:GalleryRoom[]){
+  const h=hallOf(rooms), [ex,,ez]=hallEntry(rooms);
+  const dx=h.cx-ex, dz=h.cz-ez, span=Math.max(.001,Math.hypot(dx,dz));
+  const ahead={x:dx/span,z:dz/span};
+  // Right-hand perpendicular, in the same handedness as the slot normals.
+  const aside={x:-ahead.z,z:ahead.x};
+  return {h,ex,ez,ahead,aside,
+    at:(forward:number,side:number)=>({
+      x:ex+ahead.x*forward+aside.x*side,
+      z:ez+ahead.z*forward+aside.z*side})};
+}
+
 export function hallPlinths(rooms:GalleryRoom[]){
-  const h=hallOf(rooms), reach=hallReach(rooms), bays=fan(rooms);
-  return bays.slice(0,-1).map(({angle,step},i)=>{
-    const a=angle+step/2, r=reach-3.6;
-    return {id:'plinth-'+i, x:h.cx+Math.sin(a)*r, z:h.cz+Math.cos(a)*r, base:h.base,
-      radius:.62, height:1.18, turn:a};
+  const {h,at}=arrivalFrame(rooms);
+  const reach=hallReach(rooms);
+  // Near-left and cropped; mid-right; far-left. Distances are fractions of
+  // the room so the arrangement survives the rotunda changing size.
+  // The frame's edge is about 40° off the view axis at this lens and aspect,
+  // so `aside/forward` has to stay under ~0.8 for a thing to be in shot at
+  // all. The first placement sits just inside that: large, near, and cropped.
+  const places:[number,number,number,number][]=[
+    [.30,-.22,1.46,.70],   // forward, aside, height, radius — near left, cropped
+    [.80, .52,1.02,.56],   // far right, clear of the bench in front of it
+    [.82,-.28,1.18,.60],   // far, left of centre — clear of both the near one and the dais
+  ];
+  return places.map(([forward,side,height,radius],i)=>{
+    const spot=at(forward*reach,side*reach);
+    return {id:'plinth-'+i,x:spot.x,z:spot.z,base:h.base,radius,height,
+      turn:Math.atan2(h.cx-spot.x,h.cz-spot.z)+(i-1)*.4};
   });
 }
 export type Plinth=ReturnType<typeof hallPlinths>[number];
@@ -248,12 +279,16 @@ export type Plinth=ReturnType<typeof hallPlinths>[number];
  * can see.
  */
 export function hallBench(rooms:GalleryRoom[]){
-  const h=hallOf(rooms), reach=h.radius;
-  // Well to the right of the arrival axis and most of the way out: nearer in,
-  // it stood directly under the camera on the opening shot.
-  const angle=.94;
-  return {x:h.cx+Math.sin(angle)*reach*.6, z:h.cz+Math.cos(angle)*reach*.6,
-    base:h.base, radius:2.4, turn:angle+Math.PI*.5, seat:.44, width:1.05};
+  const {h,at}=arrivalFrame(rooms);
+  const reach=hallReach(rooms);
+  // Middle distance on the right, inside the frame. Placed by a fixed bearing
+  // from the hall's centre it sat at 58° off the view axis — well outside a
+  // 40° frame edge — which is why it was never once in shot.
+  // Far enough off the view axis to clear the dais: anything near the axis
+  // at this distance is standing on it. (dais 4.3 + bench 2.4 + margin.)
+  const spot=at(reach*.41,reach*.29);
+  return {x:spot.x,z:spot.z,base:h.base,radius:2.4,
+    turn:Math.atan2(h.cx-spot.x,h.cz-spot.z)+2.3,seat:.44,width:1.05};
 }
 export type Bench=ReturnType<typeof hallBench>;
 
