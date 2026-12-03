@@ -1,6 +1,5 @@
 import { collection, isFlat, worksIn, type Catalog, type Vec3, type WorkId } from './collection';
 import {contains,openingRooms,space,suites,type GalleryRoom} from './building';
-import { moonCourt, plinth, room, starGallery } from './room';
 
 export type SlotId = string;
 export type Frame = 'wood' | 'dark' | 'none';
@@ -11,18 +10,11 @@ export interface Slot {
   yaw: number;
   viewpoint: Vec3;
 }
-// Pinned to the walls they hang on, so the wing can be re-proportioned in
-// room.ts without the works drifting off the plaster.
-const baseSlots: Record<SlotId, Slot> = {
-  north: {name:'北牆主展位', kind:'wall', center:[-2.3,2,room.minZ+.18], yaw:0, viewpoint:[-2.3,1.68,room.minZ+3.9]},
-  east: {name:'東牆內側', kind:'wall', center:[room.maxX-.18,1.93,-1.45], yaw:-Math.PI/2, viewpoint:[room.maxX-3.9,1.68,-1.45]},
-  entry: {name:'東牆入口側', kind:'wall', center:[room.maxX-.18,1.93,4.9], yaw:-Math.PI/2, viewpoint:[room.maxX-3.9,1.68,4.9]},
-  lunar: {name:'西展廳西壁',kind:'wall',center:[moonCourt.minX+.19,1.9,4],yaw:Math.PI/2,viewpoint:[moonCourt.minX+3.9,1.68,4]},
-  stars: {name:'連拱畫廊北壁',kind:'wall',center:[0,1.9,starGallery.minZ+.19],yaw:0,viewpoint:[0,1.68,starGallery.minZ+4.2]},
-  plinth: {name:'中央展示台', kind:'plinth', center:[plinth.center[0],1.85,plinth.center[2]], yaw:0, viewpoint:[2.85,1.68,2.4]},
-};
+// Every slot in the museum belongs to a gallery, and every gallery is derived
+// from the room data — so a category added in the studio arrives with its own
+// walls to hang on and nothing has to be registered by hand.
 export function getSlots(rooms:GalleryRoom[]):Record<string,Slot>{
-  const slots={...baseSlots};
+  const slots:Record<string,Slot>={};
   const wall=(id:string,name:string,x:number,y:number,z:number,yaw:number)=>{
     slots[id]={name,kind:'wall',center:[x,y+1.85,z],yaw,viewpoint:[x+Math.sin(yaw)*3.25,y+1.68,z+Math.cos(yaw)*3.25]};
   };
@@ -89,7 +81,7 @@ export function makeStop(p: Placement,slots:Slots): Stop {
   return {work:p.work, position:slot.viewpoint, target:slot.center};
 }
 export function paintingWidth(p: Placement,work=collection[p.work]) {
-  const available = p.slot === 'north' ? 5.2 : 4.6;
+  const available = 4.6;
   const baseWidth = p.work === 'renoir' ? 2.6 : 5.2;
   return Math.min(available,baseWidth,3.2*(work.aspect??1)) * p.scale;
 }

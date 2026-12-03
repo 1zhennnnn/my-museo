@@ -1,4 +1,4 @@
-import {courtWalls,solidWalls,starWalls,piers,plinth,footprint,eyeHeight,type Bounds,type BoxSpec} from './room';
+import {footprint,eyeHeight,type Bounds,type BoxSpec} from './room';
 import type { Vec3 } from './collection';
 import {openingHalf,screenFootprints,type ScreenSpec} from './screen';
 
@@ -25,10 +25,9 @@ export const openingRooms:GalleryRoom[]=[
    placeholder:true,blurb:'示範分類 · 尚未建置'},
 ];
 
-// THE HALL. Not a room: a standing platform in open mist, with no walls and no
-// upper storey. The edge of the floor is the edge of the space, and everything
-// on it is either a screen or a way out of it. It is parked far from the
-// original wing so nothing of that building is ever in view from here.
+// THE HALL. Not a room: a lit platform standing in a dark void, with no walls
+// and no upper storey. The edge of the floor is the edge of the space, and
+// everything on it is either a screen or a way out of it.
 export const hall={cx:0,cz:-300,base:0};
 /** The chord a screen takes up, and the clear space wanted between two. */
 const screenArc=8.2, screenChord=2*screenArc*Math.sin(.78), apron=7.5;
@@ -49,6 +48,19 @@ export type Hall=ReturnType<typeof hallOf>;
 /** Where a visit begins: on the platform, looking across it at the entrances. */
 export function hallEntry(rooms:GalleryRoom[]):Vec3{
   const h=hallOf(rooms);return [h.cx,eyeHeight,h.cz+h.radius*.40];
+}
+/**
+ * Which way the visitor faces on arrival: at the first entrance that actually
+ * leads somewhere. The fan is centred on the far side of the platform, so
+ * looking straight across it lands on whichever category happens to sit in the
+ * middle — which, with one built gallery between two placeholders, meant
+ * opening the museum on a wall that says NOT YET BUILT. Derived rather than
+ * fixed, so it keeps pointing at something real as categories are added.
+ */
+export function hallFacing(rooms:GalleryRoom[]):number{
+  const [x,,z]=hallEntry(rooms);
+  const open=portals(rooms).find(p=>p.open);
+  return open?Math.atan2(x-open.x,z-open.z):0;
 }
 export function contains(b:Bounds,x:number,z:number){return x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;}
 
@@ -128,7 +140,7 @@ export interface Destination {id:string;name:string;floor:Floor;at:Vec3;yaw:numb
 export function destinations(rooms:GalleryRoom[]):Destination[]{
   const h=hallOf(rooms), entry=hallEntry(rooms);
   const hub:Destination={id:'hall',name:'幻境大廳',floor:1,ready:true,
-    at:[entry[0],h.base,entry[2]],yaw:0,blurb:'所有展間的入口'};
+    at:[entry[0],h.base,entry[2]],yaw:hallFacing(rooms),blurb:'所有展間的入口'};
   // Unbuilt galleries stay listed so the visitor can see what is coming, but
   // they carry ready:false and cannot be travelled to.
   const rows:Destination[]=suites(rooms).map(g=>({
@@ -186,7 +198,7 @@ export function museumPlan(rooms:GalleryRoom[]){
     const half=openingHalf(s,portalWidth);
     return [...screenFootprints(s,14,0,.5-half),...screenFootprints(s,14,.5+half,1)];
   });
-  const obstacles=[...[...solidWalls,...courtWalls,...starWalls,...piers,plinth,...walls,...pedestals].map(b=>({
+  const obstacles=[...[...walls,...pedestals].map(b=>({
     ...footprint(b),bottom:b.center[1]-b.size[1]/2,top:b.center[1]+b.size[1]/2,
   })),...screenBoxes];
   return {hall,galleries,walls,obstacles};
@@ -195,17 +207,15 @@ export type Building=ReturnType<typeof museumPlan>;
 
 /**
  * The height of the floor under a point, or null where there is no floor. The
- * hall is a disc with nothing but mist beyond it, so the platform edge is a
+ * hall is a disc with nothing but void beyond it, so the platform edge is a
  * real edge: steps off it are refused rather than dropping the visitor into the
- * void. The original wing, kept only for the curation studio, is the ground
- * everywhere outside the hall's own stretch of space.
+ * dark. Outside the hall and outside a gallery there is no floor at all.
  */
 export function ground(x:number,z:number,plan:Building):number|null{
   const g=plan.galleries.find(r=>contains(r,x,z));
   if(g)return g.base;
   const h=plan.hall, reach=Math.hypot(x-h.cx,z-h.cz);
-  if(reach<=h.radius-.55)return h.base;
-  return reach<space.gap?null:0;
+  return reach<=h.radius-.55?h.base:null;
 }
 export function walkStep(p:{x:number;y:number;z:number},dx:number,dz:number,plan:Building){
   // Separate axis steps allow sliding along a wall, and along the rim of the

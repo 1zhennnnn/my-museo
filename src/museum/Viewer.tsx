@@ -1,14 +1,14 @@
 'use client';
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas,useFrame,useThree } from '@react-three/fiber';
 import * as T from 'three';
-import {Architecture} from './Architecture';
+import {Architecture,type Where} from './Architecture';
 import {eyeHeight,studioSpawn} from './room';
 import type {Layout, SlotId, Stop} from './exhibition';
-import {destinations,museumPlan,walkStep,hallEntry,type Building} from './building';
+import {destinations,museumPlan,space,walkStep,hallEntry,hallFacing,type Building} from './building';
 import {getSlots} from './exhibition';
 import {Registry} from './Registry';
-import {EffectComposer,SSAO} from '@react-three/postprocessing';
+import {Bloom,EffectComposer,Noise,SSAO,Vignette} from '@react-three/postprocessing';
 import {BlendFunction} from 'postprocessing';
 import type {Catalog,Vec3,WorkId} from './collection';
 
@@ -39,7 +39,10 @@ function Navigator(props:Controls & {plan:Building}){
   // work on. Memoised because a new array each render would re-seat the camera
   // on every frame.
   const start=useMemo(()=>{
-    if(!props.onSlot){const at=hallEntry(props.layout.rooms);return {at:[at[0],0,at[2]] as Vec3,yaw:0};}
+    if(!props.onSlot){
+      const at=hallEntry(props.layout.rooms);
+      return {at:[at[0],0,at[2]] as Vec3,yaw:hallFacing(props.layout.rooms)};
+    }
     const room=destinations(props.layout.rooms).find(d=>d.id!=='hall'&&d.ready!==false);
     return room?{at:room.at,yaw:room.yaw}:{at:[studioSpawn[0],0,studioSpawn[2]] as Vec3,yaw:0};
   },[props.onSlot,props.layout.rooms]);
@@ -159,18 +162,48 @@ function Navigator(props:Controls & {plan:Building}){
   });
   return null;
 }
+// Which world the camera is standing in. The hall and the galleries are
+// hundreds of metres apart with no floor between them, so this only ever
+// changes when a portal moves the rig — which happens behind the curtain.
+function Locale({plan,onChange}:{plan:Building;onChange:(w:Where)=>void}){
+  const here=useMemo(()=>new T.Vector3(),[]);
+  const last=useRef<Where|null>(null);
+  useFrame(({camera})=>{
+    camera.getWorldPosition(here);
+    const h=plan.hall;
+    const now:Where=Math.hypot(here.x-h.cx,here.z-h.cz)<space.gap?'hall':'gallery';
+    if(last.current!==now){last.current=now;onChange(now);}
+  });
+  return null;
+}
+
 export default function Viewer(props:Controls){
   const plan=useMemo(()=>museumPlan(props.layout.rooms),[props.layout.rooms]);
   const registry=useMemo(()=>({slots:getSlots(props.layout.rooms),collection:props.collection}),[props.layout.rooms,props.collection]);
-  return <Canvas shadows dpr={[1,1.65]} camera={{fov:56,near:.055,far:92}} gl={{antialias:true,alpha:false}}
+  // The curation studio opens inside a gallery; a visit opens in the hall.
+  // Starting from the right one avoids building the wrong world for a frame.
+  const [where,setWhere]=useState<Where>(props.onSlot?'gallery':'hall');
+  return <Canvas shadows dpr={[1,1.65]} camera={{fov:56,near:.055,far:112}} gl={{antialias:true,alpha:false}}
     fallback={<div className="fallback">此瀏覽器無法開啟 WebGL。可從「展品目錄」查看本展作品。</div>}>
-    <Suspense fallback={null}><Registry.Provider value={registry}><Architecture layout={props.layout} plan={plan} editing={Boolean(props.onSlot)}/><Navigator {...props} plan={plan}/></Registry.Provider></Suspense>
-    {/* Ambient occlusion in place of baked lighting. The museum's rooms are
-        generated from user data, so a baked lightmap would freeze the building;
-        this darkens creases and contact points on whatever geometry exists. */}
-    <EffectComposer enableNormalPass multisampling={4}>
-      <SSAO blendFunction={BlendFunction.MULTIPLY} samples={16} rings={4}
-        radius={.18} intensity={2.2} luminanceInfluence={.65} bias={.035}/>
-    </EffectComposer>
+    <Suspense fallback={null}><Registry.Provider value={registry}>
+      <Architecture layout={props.layout} plan={plan} where={where} editing={Boolean(props.onSlot)}/>
+      <Navigator {...props} plan={plan}/>
+      <Locale plan={plan} onChange={setWhere}/>
+    </Registry.Provider></Suspense>
+    {/* The two worlds do not want the same treatment either. A white box wants
+        ambient occlusion in place of the baked lighting a generated building
+        cannot have; the dreamscape wants the opposite — its light bleeding,
+        its corners falling away and a little grain in the air. Keyed, so the
+        composer is rebuilt rather than reconfigured when the world changes. */}
+    {where==='gallery'
+      ? <EffectComposer key="gallery" enableNormalPass multisampling={4}>
+          <SSAO blendFunction={BlendFunction.MULTIPLY} samples={16} rings={4}
+            radius={.18} intensity={2.2} luminanceInfluence={.65} bias={.035}/>
+        </EffectComposer>
+      : <EffectComposer key="hall" multisampling={4}>
+          <Bloom mipmapBlur intensity={.95} luminanceThreshold={.38} luminanceSmoothing={.45} radius={.72}/>
+          <Vignette offset={.26} darkness={.78} eskil={false} blendFunction={BlendFunction.NORMAL}/>
+          <Noise premultiply opacity={.05} blendFunction={BlendFunction.OVERLAY}/>
+        </EffectComposer>}
   </Canvas>;
 }

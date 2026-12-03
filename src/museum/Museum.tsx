@@ -4,9 +4,9 @@ import { useCallback,useEffect,useMemo,useRef,useState } from 'react';
 import Icon from './Icon';
 import { SceneBoundary } from './SceneBoundary';
 import { categories, type Catalog,type WorkId } from './collection';
-import { currentZone, type BoxSpec } from './room';
+import type { BoxSpec } from './room';
 import { entranceFacts, getSlots, paintingWidth, type Layout } from './exhibition';
-import {hallEntry,hallOf,hallReturn,suites,museumPlan,contains,destinations,portals,portalWidth,returnPortals,screens,space,type Destination,type Suite} from './building';
+import {hallEntry,hallOf,hallReturn,suites,museumPlan,contains,destinations,portals,portalWidth,returnPortals,screens,type Destination,type Suite} from './building';
 import {arcPoints,openingHalf} from './screen';
 import type {Jump,Movement,Pose} from './Viewer';
 
@@ -83,9 +83,7 @@ export default function Museum({layout,collection,startInside=false}:{
     });
   },[collection,layout]);
   const currentRoom=suites(layout.rooms).find(g=>contains(g,pose.x,pose.z));
-  const hall=hallOf(layout.rooms);
-  const inHall=Math.hypot(pose.x-hall.cx,pose.z-hall.cz)<space.gap;
-  const location=currentRoom?.name??(inHall?'幻境大廳':currentZone(pose.x,pose.z));
+  const location=currentRoom?.name??'幻境大廳';
   const [jump,setJump]=useState<Jump|null>(null);
   // Travelling is a fade, not a cut: the visitor is told where they are going
   // while the arrival is set up behind the curtain. `moving` blocks a second
