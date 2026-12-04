@@ -59,13 +59,26 @@ export const daisRadius=4.3;
  * circle exactly. This was computed separately in three places; if the three
  * ever disagreed the bays would stop meeting, so there is one of it now.
  */
+/** The smallest room: five bays to each end, two to each flank. */
+export const endBays=5, flankBays=2;
+/** How long a hall may be against its width before it stops being a room. */
+export const longest=1.95;
 /**
- * How the racetrack is divided. The ends are fixed — they are what makes the
- * room as wide as it is — and the flanks grow, which is what makes it longer
- * as the collection does. A museum that gains a gallery gets a longer hall,
- * not a fatter one.
+ * How the racetrack is divided.
+ *
+ * Three things want the same places and only so many exist. Every gallery
+ * needs an arch. The far end's apex is the view out, and nothing else may
+ * stand on it. And one whole side is glass, because that is what the design
+ * has — not a window every third bay.
+ *
+ * So the galleries get the far end less the vista, and ONE flank. When they
+ * outgrow that the room grows, and it grows in whichever direction keeps it
+ * a room: lengthen until it is nearly twice as long as it is wide, then
+ * widen. Growing only lengthwise made a hundred-and-thirteen-metre corridor
+ * at nine galleries; fixing the ends and letting galleries have both flanks
+ * fixed that and took the glass away instead, which is the same mistake
+ * spent on a different wall.
  */
-export const endBays=5;
 export function ringPlaces(rooms:GalleryRoom[]){
   const used=rooms.length||1;
   // Eleven is the smallest ring that still reads as a rotunda at this bay
@@ -85,9 +98,15 @@ export function ringPlaces(rooms:GalleryRoom[]){
   // all of that. Confined to one flank it grew a bay per gallery and turned
   // into a corridor: a hundred and thirteen metres long at nine galleries,
   // against the design's half-again-as-long-as-wide.
-  const sides=Math.max(2,Math.ceil((used-endBays)/2)+1);
-  const places=2*endBays+2*sides;
-  return {used,places,sides,ends:endBays,step:2*Math.PI/places};
+  let ends=endBays, sides=flankBays;
+  const width=()=>2*ends*bayWidth/Math.PI;
+  // `ends - 1` because the apex is the vista's, and one flank because the
+  // other is glass.
+  while(ends-1+sides<used){
+    if(sides*bayWidth+width()>width()*longest)ends++; else sides++;
+  }
+  const places=2*ends+2*sides;
+  return {used,places,sides,ends,step:2*Math.PI/places};
 }
 /** The hall's outline: two straight flanks closed by two half-round ends. */
 export function hallPlan(rooms:GalleryRoom[]){
@@ -173,28 +192,48 @@ export type Suite=ReturnType<typeof suites>[number];
  */
 export function places(rooms:GalleryRoom[]){
   const p=hallPlan(rooms), {ends,sides}=ringPlaces(rooms);
-  // Walking the perimeter from the middle of the +x flank: half that flank,
-  // the far end, the whole -x flank, the near end, then the rest of +x.
-  const n=p.bays.length;
-  const firstFar=Math.ceil(sides/2), afterFar=firstFar+ends;
-  const farEnd=[...Array(ends).keys()].map(i=>firstFar+i);
-  const nearEnd=[...Array(ends).keys()].map(i=>afterFar+sides+i);
-  const stairEnd=new Set(nearEnd);
+  // The walk starts on the far end's apex and runs toward -x: that end's
+  // second half, the whole -x flank, the near end, the +x flank, and back
+  // over the first half of the far end. So the far end is split across the
+  // two ends of the list, and bay 0 is the axis.
+  const n=p.bays.length, back=Math.ceil(ends/2);
+  const farEnd=[...[...Array(back).keys()],
+    ...[...Array(ends-back).keys()].map(i=>n-(ends-back)+i)];
+  const nearEnd=[...Array(ends).keys()].map(i=>back+sides+i);
+  // The two long sides, each in walk order: -x runs away from the far end,
+  // +x runs back toward it.
+  const flanks:[number[],number[]]=[
+    [...Array(sides).keys()].map(i=>back+i),
+    [...Array(sides).keys()].map(i=>back+sides+ends+i)];
+  // The middle of the far end: the one place on the outline that stands on
+  // the room's axis, forty-five metres from where the visit begins and
+  // dead ahead the whole way. In a drum "straight ahead" was an arbitrary
+  // bearing and a gallery door was as good a thing to put there as any. In
+  // a long room it is THE view, and the reference spends it on the way out
+  // — steps up, an arch, and the land beyond, which is the brightest thing
+  // in the building. Everything else in the hall is read against it.
+  const vista=0;
+  // Two places galleries may not have: the end the stair climbs, because a
+  // solid rising to nine metres stands in the doorway, and the vista.
+  const spoken=new Set([...nearEnd,vista]);
 
-  // Ordered outward from the middle of the far end, which is what the
-  // visitor is looking at when the visit begins, and skipping the end the
-  // stair climbs. Galleries are handed these in order, so the first ones
-  // are the ones straight ahead.
-  const middle=farEnd[Math.floor(ends/2)];
-  const order:number[]=[];
-  for(let k=0;k<n;k++){
-    for(const i of k===0?[middle]:[middle+k,middle-k]){
+  // The far end first, outward from the vista on both sides at once: that
+  // is the wall the visit opens facing, down the length of the room, and it
+  // should fill evenly rather than lean.
+  const order:number[]=[], far=new Set(farEnd);
+  for(let k=1;k<=n;k++)
+    for(const i of [vista+k,vista-k]){
       const at=((i%n)+n)%n;
-      if(!stairEnd.has(at)&&!order.includes(at))order.push(at);
+      if(far.has(at)&&!spoken.has(at)&&!order.includes(at))order.push(at);
     }
-  }
-  return {plan:p,galleryFlank:order,farEnd,nearEnd,
-    windowFlank:[...Array(n).keys()].filter(i=>!stairEnd.has(i))};
+  // Then one whole flank, and only then the other. Spreading outward round
+  // the whole perimeter took a bay from each side at a time, so by nine
+  // galleries neither flank was free and the glass — which is a SIDE of
+  // this room, not a quota of bays — had been nibbled down to one light.
+  for(const flank of flanks)for(const i of flank)
+    if(!spoken.has(i)&&!order.includes(i))order.push(i);
+  return {plan:p,galleryFlank:order,farEnd,nearEnd,vista,flanks,
+    windowFlank:[...Array(n).keys()].filter(i=>!spoken.has(i))};
 }
 
 function fan(rooms:GalleryRoom[]){
@@ -312,13 +351,32 @@ export function screens(rooms:GalleryRoom[]):Screen[]{
  * were wrong: a blind arch at this size reads as no arch at all, and a ring
  * of windows with three doors in it is not an arcade.
  */
-export function fillerKind(index:number,of=1):'window'|'vista'|'alcove'{
-  // The design gives one whole flank of the room to glass — a continuous run
-  // of tall lights, not a window every third bay. The fillers run away from
-  // the galleries in both directions, so the first few of them are the ones
-  // standing opposite, and that is the run that gets glazed.
-  if(index>=of-Math.max(2,Math.round(of*.45)))return 'window';
-  return index===1?'vista':'alcove';
+export type Filler='window'|'vista'|'alcove';
+/**
+ * Every bay a gallery did not take, and what stands in it.
+ *
+ * The vista used to be whichever filler happened to come second in the list.
+ * It is the way out to the light and the only thing in the hall with real
+ * distance behind it, and it was landing wherever the arithmetic put it —
+ * once in the side of the room, with the long axis ending on a blind niche.
+ * It goes on the axis now, and `places` keeps that bay free for it.
+ *
+ * The rest: one continuous run of glass rather than a window every third
+ * bay, because a ring of windows with three doors in it is not an arcade;
+ * and coloured recesses for what is left.
+ */
+export function fillers(rooms:GalleryRoom[]):{bay:ScreenSpec;role:Filler}[]{
+  const {vista,flanks}=places(rooms);
+  const rest=windowBays(rooms);
+  const free=new Set(rest.map(b=>b.place));
+  // One whole SIDE in glass, which is what the design has. Taken as "the
+  // last 45% of the list" it was a run of bays counted round the perimeter,
+  // and that put the glass across the near end — behind the stair, around
+  // the corner, and down a bit of flank. A side is a side.
+  const spare=flanks.map(f=>f.filter(i=>free.has(i)));
+  const glazed=new Set(spare[0].length>=spare[1].length?spare[0]:spare[1]);
+  return rest.map(bay=>({bay,
+    role:bay.place===vista?'vista':glazed.has(bay.place)?'window':'alcove'}));
 }
 /** Every bay a gallery did not take: the window flank, the ends, and any
  *  of the gallery flank left over. */
@@ -342,12 +400,12 @@ export function windowBays(rooms:GalleryRoom[]):ScreenSpec[]{
  * walk, puts the cube at eye level beside you, and gives the climb a reason.
  */
 export function balconyWalls(rooms:GalleryRoom[]){
-  const h=hallOf(rooms), fillers=windowBays(rooms);
+  const h=hallOf(rooms);
   // The glazed flank is glass from the floor to the vault, so there is no
   // wall over it. Read the same way the arcade reads it, from the same list
   // in the same order, or the two will disagree about which flank is which.
-  const glazed=new Set(fillers
-    .filter((_,i)=>fillerKind(i,fillers.length)==='window').map(b=>b.place));
+  const glazed=new Set(fillers(rooms)
+    .filter(f=>f.role==='window').map(f=>f.bay.place));
   // Clear of the stone, not flush with it: a frame has depth, and the wall
   // behind is bent.
   const clear=.07;

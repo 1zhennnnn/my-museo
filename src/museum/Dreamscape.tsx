@@ -9,7 +9,7 @@ import {Suspense,useEffect,useMemo,useRef} from 'react';
 import {useFrame,useLoader} from '@react-three/fiber';
 import * as T from 'three';
 import type {Vec3} from './collection';
-import {archApex,daisRadius,fillerKind,hallBench,hallFacing,hallPlinths,hallReach,portalHeight,hallStair,portalWidth,portals,screenHeight,screens,storeyHeight,wallThickness,windowBays,type Bench,type Building,type Hall,type GalleryRoom,type Portal,type Screen} from './building';
+import {archApex,daisRadius,fillers,hallBench,hallFacing,hallPlinths,hallReach,portalHeight,hallStair,portalWidth,portals,screenHeight,screens,storeyHeight,wallThickness,windowBays,type Bench,type Building,type Hall,type GalleryRoom,type Portal,type Screen} from './building';
 import type {ScreenSpec} from './screen';
 import {balustradeSection,benchSection,handrailSection,stairSection,sweptArc,type Section} from './sweep';
 import {frameGeometry,gilt} from './frame';
@@ -250,12 +250,37 @@ function Vista({bay}:{bay:ScreenSpec}){
   const far=useOutside();
   const [nx,nz]=inward(bay);
   const out=(d:number):Vec3=>[bay.x-nx*d,bay.base,bay.z-nz*d];
+  // The ceremonial flight. This is the one thing in the hall with forty-five
+  // metres of room behind it — the far end's apex, dead ahead from the
+  // moment a visit begins — and it was three boxes a metre deep. A flight
+  // that short reads as a kerb; what makes steps ceremonial is that they are
+  // wider than the door they serve and they splay as they come down, so the
+  // bottom one is the widest thing in the picture.
+  const treads=7, rise=.21, tread=.82;
   return <group>
-    {/* Three shallow steps up through the opening, as the design has. */}
-    {[0,1,2].map(i=><mesh key={i} position={[bay.x-nx*(1.5+i*.9),bay.base+.1+i*.2,
-      bay.z-nz*(1.5+i*.9)]} rotation={[0,bay.facing,0]} receiveShadow>
-      <boxGeometry args={[portalWidth+2.4,.2+i*.4,.9]}/>
-      <meshStandardMaterial color="#efe3d6" roughness={.82}/></mesh>)}
+    {[...Array(treads).keys()].map(i=>{
+      const out=1.3+i*tread, top=(i+1)*rise;
+      return <mesh key={i} position={[bay.x-nx*out,bay.base+top/2,bay.z-nz*out]}
+        rotation={[0,bay.facing,0]} receiveShadow castShadow>
+        {/* Widest at the foot, narrowing to the width of the opening. */}
+        <boxGeometry args={[portalWidth+5.6-i*.62,top,tread]}/>
+        <meshStandardMaterial color="#efe3d6" roughness={.82}/></mesh>;
+    })}
+    {/* The terrace they climb to, and the two piers that frame it. The land
+        beyond is a flat plate thirty metres back; without something solid
+        between the arch and it, the view out has no depth, only brightness. */}
+    <mesh position={[bay.x-nx*(1.3+treads*tread+3.2),bay.base+treads*rise-.1,
+      bay.z-nz*(1.3+treads*tread+3.2)]} rotation={[0,bay.facing,0]} receiveShadow>
+      <boxGeometry args={[portalWidth+7.4,.2,6.6]}/>
+      <meshStandardMaterial color="#eadfd0" roughness={.84}/></mesh>
+    {[-1,1].map(side=>{
+      const across=(portalWidth/2+1.9)*side, out=1.3+treads*tread+1.4;
+      return <mesh key={side} castShadow receiveShadow
+        position={[bay.x-nx*out-nz*across,bay.base+treads*rise+1.9,
+          bay.z-nz*out+nx*across]}>
+        <cylinderGeometry args={[.52,.58,3.8,20]}/>
+        <meshStandardMaterial color="#f1e6d9" roughness={.76}/></mesh>;
+    })}
     {/* The land, well back and unlit: it is the brightest thing in the room
         and everything in the arch is read against it. */}
     <mesh position={out(34)} rotation={[0,bay.facing,0]} raycast={()=>null}>
@@ -650,8 +675,11 @@ export function Dreamscape({plan,layout,opening}:{plan:Building;layout:Layout;op
   const ring=useMemo(()=>[
     ...screens(rooms).map(s=>({role:(s.open?'gallery':'niche') as Role,
       bay:s as ScreenSpec})),
-    ...windowBays(rooms).map((w,i,all)=>
-      ({role:fillerKind(i,all.length) as Role, bay:w})),
+    // What stands in every bay a gallery did not take, decided in one place
+    // so the arcade and the balcony cannot disagree about which flank is
+    // glass — and so the way out lands on the axis rather than wherever the
+    // arithmetic put it.
+    ...fillers(rooms).map(f=>({role:f.role as Role, bay:f.bay})),
   ],[rooms]);
   const reach=hallReach(rooms);
   return <>

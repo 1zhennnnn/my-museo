@@ -50,7 +50,9 @@ export function layout(bayWidth:number,ends:number,sides:number,
   const n=2*ends+2*sides;
 
   for(let i=0;i<n;i++){
-    const along=(i+.5)*bayWidth;
+    // Centres, not leading edges: bay 0 sits ON the far end's apex rather
+    // than half a bay past it.
+    const along=i*bayWidth;
     bays.push({index:i,along,...at(along,half,straight,centre)});
   }
   return {...centre,half,straight,bays,perimeter};
@@ -65,37 +67,47 @@ export function layout(bayWidth:number,ends:number,sides:number,
 const inward=(a:number)=>Math.atan2(-Math.cos(a),-Math.sin(a));
 
 /**
- * Walk the perimeter anticlockwise from the middle of the +x flank. The
- * order is: up the +x flank, round the far end, down the -x flank, round
- * the near end and back.
+ * Walk the perimeter from the apex of the FAR end, running toward -x: the
+ * second half of that end, down the -x flank, round the near end, up the +x
+ * flank, and back over the first half of the far end.
+ *
+ * It used to start at the middle of the +x flank, and that quietly decided
+ * whether any bay stood on the room's axis at all. A bay lands in the first
+ * flank section when (i + 1/2)·w < sides·w/2, so with an odd number of
+ * flank bays the far end's apex falls BETWEEN two bays — the one place the
+ * whole shape is built around, and nothing there. Starting the walk at the
+ * apex makes bay 0 the axis by construction, for every room size.
  */
 function at(along:number,half:number,straight:number,c:{cx:number;cz:number}){
-  const quarter=straight/2, arc=Math.PI*half;
+  const quarter=straight/2, arc=Math.PI*half, apex=c.cz+quarter;
   let s=along;
-  // First half of the +x flank, running toward +z.
-  if(s<quarter)
-    return {x:c.cx+half,z:c.cz+s,facing:-Math.PI/2,curve:0};
-  s-=quarter;
-  // The far end, from facing -x round to facing +x.
-  if(s<arc){
-    const a=s/half;                       // 0 at +x, pi at -x
-    return {x:c.cx+Math.cos(a)*half,z:c.cz+quarter+Math.sin(a)*half,
+  // The far end, from its apex round to the -x junction. Bearings on an end
+  // run from 0 at +x through pi/2 at the apex to pi at -x.
+  if(s<arc/2){
+    const a=Math.PI/2+s/half;
+    return {x:c.cx+Math.cos(a)*half,z:apex+Math.sin(a)*half,
       facing:inward(a),curve:half};
   }
-  s-=arc;
+  s-=arc/2;
   // The -x flank, running back toward -z.
   if(s<straight)
     return {x:c.cx-half,z:c.cz+quarter-s,facing:Math.PI/2,curve:0};
   s-=straight;
-  // The near end.
+  // The near end, from its -x junction round to +x.
   if(s<arc){
     const a=Math.PI+s/half;
     return {x:c.cx+Math.cos(a)*half,z:c.cz-quarter+Math.sin(a)*half,
       facing:inward(a),curve:half};
   }
   s-=arc;
-  // And the second half of the +x flank, closing the loop.
-  return {x:c.cx+half,z:c.cz-quarter+s,facing:-Math.PI/2,curve:0};
+  // The +x flank, running back toward +z.
+  if(s<straight)
+    return {x:c.cx+half,z:c.cz-quarter+s,facing:-Math.PI/2,curve:0};
+  s-=straight;
+  // And the first half of the far end, closing the loop at the apex.
+  const a=s/half;
+  return {x:c.cx+Math.cos(a)*half,z:apex+Math.sin(a)*half,
+    facing:inward(a),curve:half};
 }
 
 /** True where (x, z) is inside the racetrack, inset by `margin`. */

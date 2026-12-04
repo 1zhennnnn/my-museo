@@ -6,7 +6,7 @@
 //   npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {archApex,archCurve,balconyStand,balconyWalls,balconyWidth,bayWidth,contains,daisRadius,ground,hallBench,hallEntry,hallFacing,hallOf,hallOverview,hallPlan,hallPlinths,hallReach,hallStair,museumPlan,portalHeight,portalWidth,portals,ringPlaces,screenHeight,screens,suites,type GalleryRoom,walkRise,walkSlice,walkSpeed,walkStep,windowBays} from './building.ts';
+import {archApex,archCurve,balconyStand,balconyWalls,balconyWidth,bayWidth,contains,fillers,places,daisRadius,ground,hallBench,hallEntry,hallFacing,hallOf,hallOverview,hallPlan,hallPlinths,hallReach,hallStair,museumPlan,portalHeight,portalWidth,portals,ringPlaces,screenHeight,screens,suites,type GalleryRoom,walkRise,walkSlice,walkSpeed,walkStep,windowBays} from './building.ts';
 import {stairSection,sweptArc} from './sweep.ts';
 import {inside} from './plan.ts';
 import {openingHalf,run,screenFootprints} from './screen.ts';
@@ -400,5 +400,31 @@ test('every work on the upper storey has a balcony to be seen from',()=>{
       assert.equal(ground(vx,vz,plan,s.deck.top),s.deck.top,
         `${w.id} is seen from thin air, ${balconyStand} m out from its wall`);
     }
+  }
+});
+
+test('the long view ends on the way out, not on a gallery door',()=>{
+  // The one place on the outline that stands on the room's axis. In a drum
+  // "straight ahead" was an arbitrary bearing; here it is forty-five metres
+  // of room, and the reference spends it on steps up into the light.
+  for(const rooms of cases){
+    const h=hallOf(rooms), {vista,plan}=places(rooms);
+    const bay=plan.bays[vista];
+    const [ex,,ez]=hallEntry(rooms);
+    near(bay.x,h.cx,1e-9,'the vista stands on the axis');
+    assert.ok(bay.z>h.cz+h.straight/2,'at the far end, not the near one');
+    assert.ok(bay.z-ez>h.straight,'the length of the room away');
+    // Nothing else may stand there.
+    const labelled=fillers(rooms);
+    const vistas=labelled.filter(f=>f.role==='vista');
+    assert.equal(vistas.length,1,'exactly one way out');
+    assert.equal(vistas[0].bay.place,vista,'and it is the one on the axis');
+    assert.ok(!screens(rooms).some(s=>s.place===vista),'no gallery takes it');
+    // And the glass is a continuous run, not a window every third bay.
+    const glazed=labelled.filter(f=>f.role==='window').map(f=>f.bay.place)
+      .sort((a,b)=>a-b);
+    assert.ok(glazed.length>=2,'a run of glass');
+    for(let i=1;i<glazed.length;i++)
+      assert.equal(glazed[i]-glazed[i-1],1,'and it is continuous');
   }
 });
