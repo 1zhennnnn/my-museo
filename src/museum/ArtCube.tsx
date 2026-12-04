@@ -32,8 +32,8 @@ const up=(v:Square):Vec3=>[v[0],-v[1],v[2]];
 interface Cell {key:string; home:Square; at:Vec3; from:Vec3; work:string|null;
   tiles:(T.Texture|null)[]}
 
-export function ArtCube({works,size=3.4,centre,opening}:{
-  works:Work[]; size?:number; centre:Vec3;
+export function ArtCube({works,size=3.4,tilt=0,centre,opening}:{
+  works:Work[]; size?:number; tilt?:number; centre:Vec3;
   /** The shared opening clock; its `cube` runs 0 to 1 as the pieces gather. */
   opening:Opening;
 }){
@@ -113,11 +113,13 @@ export function ArtCube({works,size=3.4,centre,opening}:{
   });
   return <group position={centre}
     onPointerOver={()=>setNear(true)} onPointerOut={()=>setNear(false)}>
-    {/* The spin axis is tipped, so the cube tumbles and always shows three
-        faces. Turning about world Y took it through a flat, face-on view
-        every half revolution, which is the one angle at which nine pictures
-        in a grid stop reading as a solid. */}
-    <group rotation={[.46,0,.34]}>
+    {/* A few degrees of tip, so the top face always shows and the cube never
+        goes perfectly flat-on — which is the one angle at which nine
+        pictures in a grid stop reading as a solid. It used to be 26 degrees
+        about two axes, which stood the cube on a corner and tilted every row
+        of pictures with it; in the design the rows are level and it is the
+        slow turn about the vertical that keeps three faces in view. */}
+    <group rotation={[tilt,0,0]}>
     <group ref={rig} rotation={[0,-.5,0]}>
       <group ref={swarm}>
       {cells.map(c=><mesh key={c.key} castShadow receiveShadow

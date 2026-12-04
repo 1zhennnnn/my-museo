@@ -6,8 +6,9 @@
 //   npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {archApex,archCurve,balconyStand,balconyWalls,balconyWidth,bayWidth,contains,fillers,places,daisRadius,ground,hallBench,hallEntry,hallFacing,hallOf,hallOverview,hallPlan,hallPlinths,hallReach,hallStair,museumPlan,portalHeight,portalWidth,portals,ringPlaces,screenHeight,screens,suites,type GalleryRoom,walkRise,walkSlice,walkSpeed,walkStep,windowBays} from './building.ts';
+import {archApex,archCurve,balconyStand,balconyWalls,balconyWidth,bayWidth,contains,cubeHeadroom,daisHeight,cubeReach,cubeSize,fillers,hallCube,places,daisRadius,ground,hallBench,hallEntry,hallFacing,hallOf,hallOverview,hallPlan,hallPlinths,hallReach,hallStair,museumPlan,portalHeight,portalWidth,portals,ringPlaces,screenHeight,screens,suites,type GalleryRoom,walkRise,walkSlice,walkSpeed,walkStep,windowBays} from './building.ts';
 import {stairSection,sweptArc} from './sweep.ts';
+import {eyeHeight} from './room.ts';
 import {inside} from './plan.ts';
 import {openingHalf,run,screenFootprints} from './screen.ts';
 
@@ -426,5 +427,55 @@ test('the long view ends on the way out, not on a gallery door',()=>{
     assert.ok(glazed.length>=2,'a run of glass');
     for(let i=1;i<glazed.length;i++)
       assert.equal(glazed[i]-glazed[i-1],1,'and it is continuous');
+  }
+});
+
+test('the cube hangs over the dais, clear overhead and under the balcony',()=>{
+  // In the reference the cube is the room, and it was a 3.4 m mobile hung
+  // out of reach. Big enough to be the thing the building is built around,
+  // low enough to be it — but still something a visitor walks under rather
+  // than into.
+  for(const rooms of cases){
+    const h=hallOf(rooms), c=hallCube(rooms), reach=cubeReach();
+    near(c.x,h.cx,1e-9,'over the middle of the room');
+    near(c.z,h.cz,1e-9,'on the axis');
+    // Clear air underneath: the visitor's eye is at 1.68 m and their head a
+    // little over that, so anything less than this is walked into.
+    const under=c.y-reach;
+    assert.ok(under>eyeHeight+.4,
+      `its underside is at ${under.toFixed(2)} m and an eye is at ${eyeHeight}`);
+    near(under,cubeHeadroom,1e-9,'and exactly the headroom it asks for');
+    // It rises past the arches, which is what makes it the centrepiece, but
+    // not through the balcony it is seen from.
+    assert.ok(c.y+reach>archApex,'it stands above the arch crowns');
+    assert.ok(c.y+reach<=screenHeight,
+      `its top is at ${(c.y+reach).toFixed(2)} m, through the balcony at ${screenHeight}`);
+    // And it does not overhang the dais it hangs over.
+    assert.ok(cubeSize/2<daisRadius,'narrower than the dais beneath it');
+  }
+});
+
+test('the dais is solid, and round, and the walk goes round it',()=>{
+  // It was written down as 16 cm — "under the step the walk allows, so it
+  // can be walked straight onto" — and modelled at 36 cm, which the walk
+  // cannot step onto and `ground()` had never heard of. So the visitor
+  // walked through it at floor level, knee-deep in the stone.
+  for(const rooms of cases){
+    const plan=museumPlan(rooms), h=plan.hall;
+    const stride=walkSpeed*walkSlice;
+    // Walk at the middle of the room from four directions and stop short of
+    // it every time — and at the diagonals too, which is where squaring a
+    // circle off goes wrong.
+    for(let k=0;k<8;k++){
+      const a=k*Math.PI/4;
+      const p={x:h.cx+Math.sin(a)*(daisRadius+4),y:h.base,
+        z:h.cz+Math.cos(a)*(daisRadius+4)};
+      for(let i=0;i<60;i++)walkStep(p,-Math.sin(a)*stride,-Math.cos(a)*stride,plan);
+      const got=Math.hypot(p.x-h.cx,p.z-h.cz);
+      assert.ok(got>daisRadius-.1,
+        `walked to ${got.toFixed(2)} m of the middle, inside the ${daisRadius} m dais`);
+      assert.ok(got<daisRadius+.9,
+        `stopped ${(got-daisRadius).toFixed(2)} m short of the dais — invisible air`);
+    }
   }
 });

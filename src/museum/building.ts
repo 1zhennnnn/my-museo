@@ -53,6 +53,15 @@ export const bayWidth=8.6;
 export const apron=.4;
 /** The disc inlaid in the middle of the floor, which the cube hangs over. */
 export const daisRadius=4.3;
+/**
+ * And how tall it is. It was written down once in `building.ts` as "16 cm,
+ * under the step the walk allows, so it can be walked straight onto" and
+ * again in the mesh as 36 cm — which the walk cannot step onto, and which
+ * `ground()` had never heard of. So the visitor walked through the dais at
+ * floor level, knee-deep in it. Nothing stands on it in the design; it is
+ * the plinth the cube hangs over. It is solid now.
+ */
+export const daisHeight=.36;
 
 /**
  * How many places the ring is divided into. Galleries take the first ones and
@@ -301,6 +310,34 @@ export const balconyWidth=1.75;
  * springing of the vault, in a single light rather than an arcade with a
  * clerestory over it.
  */
+/**
+ * THE CUBE, over the dais.
+ *
+ * In the reference it is the room: six metres on a side, its underside a
+ * little over head height, rising past the arch crowns to the balcony. It
+ * was 3.4 m hung at 4.95 and tipped 26 degrees onto a corner, which made it
+ * a mobile rather than the thing the building is built around.
+ *
+ * Upright, as the design has it — a grid of pictures reads as a grid only
+ * while its rows are level. It turns about the vertical instead, which is
+ * the rig's own slow spin, with a few degrees of tip so the top face always
+ * shows and it never goes perfectly flat-on.
+ */
+export const cubeSize=6.2;
+/** Tipped about one axis only. More than this and the rows stop being rows. */
+export const cubeTilt=.13;
+/** Clear air under it: the visitor walks beneath the collection. */
+export const cubeHeadroom=2.3;
+/** Half its height once tipped — a cube on a tilt is taller than its side. */
+export function cubeReach(size=cubeSize,tilt=cubeTilt){
+  return size/2*(Math.cos(tilt)+Math.sin(tilt));
+}
+export function hallCube(rooms:GalleryRoom[]){
+  const h=hallOf(rooms);
+  return {x:h.cx,z:h.cz,size:cubeSize,tilt:cubeTilt,
+    y:h.base+cubeHeadroom+cubeReach()};
+}
+
 /**
  * The clerestory light over the balcony. Its head was being cut with the
  * DOORWAY's construction, because `arch_outline` quietly fell back to it
@@ -603,6 +640,16 @@ function wallX(x:number,start:number,end:number,base:number,top:number){
 function wallZ(z:number,start:number,end:number,base:number,top:number){
   return box((start+end)/2,(base+top)/2,z,end-start,top-base,.2);
 }
+/**
+ * Something the walk will not pass through. A box, unless it names a centre
+ * and a radius — the dais is round, and squaring it off is wrong either way
+ * round: to its diameter it stops the visitor a metre and a half out at the
+ * diagonals, inside it they walk a metre into the stone.
+ */
+export interface Obstacle extends Bounds {
+  bottom:number; top:number;
+  cx?:number; cz?:number; radius?:number;
+}
 export function museumPlan(rooms:GalleryRoom[]){
   const hall=hallOf(rooms), galleries=suites(rooms).filter(g=>!g.placeholder);
   const walls:BoxSpec[]=[];
@@ -634,9 +681,18 @@ export function museumPlan(rooms:GalleryRoom[]){
   const seat=hallBench(rooms);
   stands.push(box(seat.x,seat.base+seat.seat/2,seat.z,
     seat.radius*1.5,seat.seat,seat.radius*1.5));
-  const obstacles=[...[...walls,...pedestals,...stands].map(b=>({
+  const obstacles:Obstacle[]=[...[...walls,...pedestals,...stands].map(b=>({
     ...footprint(b),bottom:b.center[1]-b.size[1]/2,top:b.center[1]+b.size[1]/2,
-  })),...screenBoxes];
+  })),...screenBoxes,
+    // The dais. Too tall to step onto and nothing is meant to stand on it,
+    // so it is walked around rather than over — and it is ROUND, which a
+    // box cannot say: squared off to its diameter it stops the visitor a
+    // metre and a half out at the diagonals, and squared off inside it lets
+    // them walk a metre into the stone.
+    {minX:hall.cx-daisRadius,maxX:hall.cx+daisRadius,
+     minZ:hall.cz-daisRadius,maxZ:hall.cz+daisRadius,
+     bottom:hall.base,top:hall.base+daisHeight,
+     cx:hall.cx,cz:hall.cz,radius:daisRadius}];
   return {hall,galleries,walls,obstacles,stair:hallStair(rooms)};
 }
 export type Building=ReturnType<typeof museumPlan>;
@@ -780,7 +836,13 @@ export function walkStep(p:{x:number;y:number;z:number},dx:number,dz:number,plan
     const x=p.x+(axis==='x'?step:0),z=p.z+(axis==='z'?step:0);
     const y=ground(x,z,plan,p.y);
     if(y===null||Math.abs(p.y-y)>walkRise)continue;
-    if(plan.obstacles.some(b=>b.top>y+.12&&b.bottom<y+1.8&&x>b.minX-.26&&x<b.maxX+.26&&z>b.minZ-.26&&z<b.maxZ+.26))continue;
+    if(plan.obstacles.some(b=>{
+      if(!(b.top>y+.12&&b.bottom<y+1.8))return false;
+      // A round thing is tested round. Everything else is its box.
+      return b.radius!==undefined
+        ? Math.hypot(x-b.cx!,z-b.cz!)<b.radius+.26
+        : x>b.minX-.26&&x<b.maxX+.26&&z>b.minZ-.26&&z<b.maxZ+.26;
+    }))continue;
     p.x=x;p.y=y;p.z=z;
   }
 }

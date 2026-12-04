@@ -9,7 +9,7 @@ import {Suspense,useEffect,useMemo,useRef} from 'react';
 import {useFrame,useLoader} from '@react-three/fiber';
 import * as T from 'three';
 import type {Vec3} from './collection';
-import {apron,archApex,daisRadius,fillers,hallBench,hallFacing,hallPlinths,hallReach,portalHeight,hallStair,portalWidth,portals,screenHeight,screens,storeyHeight,wallThickness,windowBays,type Bench,type Building,type Hall,type GalleryRoom,type Portal,type Screen} from './building';
+import {apron,archApex,daisHeight,daisRadius,fillers,hallBench,hallCube,hallFacing,hallPlinths,hallReach,portalHeight,hallStair,portalWidth,portals,screenHeight,screens,storeyHeight,wallThickness,windowBays,type Bench,type Building,type Hall,type GalleryRoom,type Portal,type Screen} from './building';
 import type {ScreenSpec} from './screen';
 import {balustradeSection,benchSection,handrailSection,stairSection,sweptArc,type Section} from './sweep';
 import {frameGeometry,gilt} from './frame';
@@ -187,12 +187,13 @@ function Floor({hall}:{hall:Hall}){
     {/* No inlay. The earlier design had a band of cream stone round the
         dais; in all five views of this one the floor is a single quiet
         sheet of lavender, and the band read as a halo under the cube. */}
-    {/* THE DAIS. One low drum of cream travertine, as the design has it: 36 cm
-        of plain stone, no steps and no rings scribed on it. It is under the
-        step the walk test allows, so it can be walked straight onto and needs
-        no collision of its own. */}
-    <mesh position={[0,.18,0]} receiveShadow castShadow>
-      <cylinderGeometry args={[daisRadius,daisRadius+.05,.36,64]}/>
+    {/* THE DAIS. One low drum of cream travertine, as the design has it:
+        plain stone, no steps and no rings scribed on it. It is taller than
+        the step the walk will take, and nothing is meant to stand on it, so
+        it is solid — `daisHeight` is the one number both this and the thing
+        the visitor bumps into are built from. */}
+    <mesh position={[0,daisHeight/2,0]} receiveShadow castShadow>
+      <cylinderGeometry args={[daisRadius,daisRadius+.05,daisHeight,64]}/>
       <meshStandardMaterial map={cream.map} normalMap={cream.normalMap}
         normalScale={new T.Vector2(.4,.4)} roughnessMap={cream.roughnessMap}
         metalness={.02} envMapIntensity={.85}/>
@@ -688,6 +689,7 @@ function Sun({hall,rooms}:{hall:Hall;rooms:GalleryRoom[]}){
 
 export function Dreamscape({plan,layout,opening}:{plan:Building;layout:Layout;opening:Opening}){
   const rooms=layout.rooms, hall=plan.hall, doors=portals(rooms);
+  const cube=hallCube(rooms);
   const {collection}=useRegistry();
   // What each arch says about itself is read off the exhibition, so hanging a
   // work counts it at its entrance without anything being wired by hand.
@@ -790,6 +792,6 @@ export function Dreamscape({plan,layout,opening}:{plan:Building;layout:Layout;op
     {/* What the visitor sees first: the collection itself, hanging over the
         dais in the middle of the room. Clicking a face opens that work. */}
     <ArtCube works={Object.values(collection)} opening={opening}
-      centre={[hall.cx,hall.base+4.95,hall.cz]}/>
+      size={cube.size} tilt={cube.tilt} centre={[cube.x,cube.y,cube.z]}/>
   </>;
 }
