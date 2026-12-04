@@ -6,7 +6,7 @@
 //   npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {archApex,archCurve,bayWidth,contains,daisRadius,ground,hallBench,hallEntry,hallFacing,hallOf,hallOverview,hallPlan,hallPlinths,hallReach,hallStair,museumPlan,portalHeight,portalWidth,portals,ringPlaces,screenHeight,screens,suites,type GalleryRoom,walkRise,walkSlice,walkSpeed,walkStep,windowBays} from './building.ts';
+import {archApex,archCurve,balconyStand,balconyWalls,balconyWidth,bayWidth,contains,daisRadius,ground,hallBench,hallEntry,hallFacing,hallOf,hallOverview,hallPlan,hallPlinths,hallReach,hallStair,museumPlan,portalHeight,portalWidth,portals,ringPlaces,screenHeight,screens,suites,type GalleryRoom,walkRise,walkSlice,walkSpeed,walkStep,windowBays} from './building.ts';
 import {stairSection,sweptArc} from './sweep.ts';
 import {inside} from './plan.ts';
 import {openingHalf,run,screenFootprints} from './screen.ts';
@@ -208,6 +208,11 @@ test('the balcony is a ring you can walk, inside the arcade',()=>{
     // The balcony is a band just inside the outline, so it is sampled by
     // walking in from the wall rather than by a radius from a centre — a
     // racetrack has no single radius.
+    // The slab is modelled in Blender from the same `balconyWidth`. What a
+    // visitor may stand on has to be strictly inside what is drawn, at both
+    // edges, or a step lands on nothing.
+    assert.ok(s.deck.inset>0,'the walkable strip starts clear of the wall');
+    assert.ok(s.deck.inset+s.deck.width<balconyWidth,'and stops short of the lip');
     const mid=s.deck.inset+s.deck.width/2;
     for(const [x,z] of [
       [h.cx+h.half-mid,h.cz],
@@ -371,4 +376,29 @@ test('the arch is taller than the wall it is cut from is thick, and fits it',()=
   assert.ok(archApex<screenHeight,'the point stays under the balcony');
   assert.ok(portalHeight<archApex,'fittings hang below the point');
   assert.ok(portalWidth<bayWidth,'and a pier is left either side');
+});
+
+test('every work on the upper storey has a balcony to be seen from',()=>{
+  // The second floor was a row of windows and a stair that arrived at them.
+  // What makes it a floor is that there is somewhere to stand in front of
+  // each wall — so that is what this asks, through the same `ground()` the
+  // walk uses, with the visitor's feet on the deck.
+  for(const rooms of cases){
+    const plan=museumPlan(rooms), s=plan.stair, h=plan.hall;
+    const walls=balconyWalls(rooms);
+    assert.ok(walls.length>3,'the balcony passes a run of walls');
+    assert.equal(new Set(walls.map(w=>w.id)).size,walls.length,'each named once');
+    for(const w of walls){
+      assert.ok(Math.abs(w.base-(h.base+screenHeight))<1e-9,
+        `${w.id} hangs at ${w.base} m, not on the balcony's own floor`);
+      // The wall faces the middle: a step along its normal goes further in.
+      const near=Math.hypot(w.x+Math.sin(w.facing)-h.cx,w.z+Math.cos(w.facing)-h.cz);
+      const far=Math.hypot(w.x-h.cx,w.z-h.cz);
+      assert.ok(near<far,`${w.id} faces out of the room`);
+      // And the place the visitor stands to look is balcony, not air.
+      const vx=w.x+Math.sin(w.facing)*balconyStand, vz=w.z+Math.cos(w.facing)*balconyStand;
+      assert.equal(ground(vx,vz,plan,s.deck.top),s.deck.top,
+        `${w.id} is seen from thin air, ${balconyStand} m out from its wall`);
+    }
+  }
 });

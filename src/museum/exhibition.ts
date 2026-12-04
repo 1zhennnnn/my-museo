@@ -1,5 +1,5 @@
 import { collection, isFlat, worksIn, type Catalog, type Vec3, type WorkId } from './collection.ts';
-import {contains,openingRooms,space,suites,type GalleryRoom} from './building.ts';
+import {balconyStand,balconyWalls,contains,openingRooms,space,suites,type GalleryRoom} from './building.ts';
 
 export type SlotId = string;
 export type Frame = 'wood' | 'dark' | 'none';
@@ -18,9 +18,15 @@ export function getSlots(rooms:GalleryRoom[]):Record<string,Slot>{
   const wall=(id:string,name:string,x:number,y:number,z:number,yaw:number)=>{
     slots[id]={name,kind:'wall',center:[x,y+1.85,z],yaw,viewpoint:[x+Math.sin(yaw)*3.25,y+1.68,z+Math.cos(yaw)*3.25]};
   };
-  // The hall has no walls to hang on — it carries the entrances, and the works
-  // hang in the galleries those entrances lead to. A white box hangs along
-  // three walls; the fourth carries the way out.
+  // The hall's own gallery: the upper storey, walked from the balcony. The
+  // ground floor carries the entrances and has no wall free, but above the
+  // arcade every bay has one — which is the whole answer to what the second
+  // floor is for.
+  for(const b of balconyWalls(rooms))
+    slots[b.id]={name:b.name,kind:'wall',center:[b.x,b.base+1.75,b.z],yaw:b.facing,
+      viewpoint:[b.x+Math.sin(b.facing)*balconyStand,b.base+1.68,
+        b.z+Math.cos(b.facing)*balconyStand]};
+  // A white box hangs along three walls; the fourth carries the way out.
   for(const g of suites(rooms)){
     const label=g.name, depth=g.maxZ-g.minZ;
     (['a','b','c'] as const).forEach((key,i)=>

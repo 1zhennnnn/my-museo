@@ -6,6 +6,10 @@
 import type { BoxSpec, Bounds } from './room.ts';
 
 export interface ScreenSpec {
+  /** Which place on the hall's outline this is. Everything about a bay — the
+   *  arch, the wall over it, the slot a work hangs in — has to agree about
+   *  WHICH bay, and a position is a poor name for one. */
+  place: number;
   /** Mid-point of the concave face, at floor level. */
   x: number; z: number; base: number;
   /** Direction the concave face looks toward, matching the slot yaw convention. */

@@ -249,6 +249,14 @@ export function archCurve(half=portalWidth/2,apex=archApex){
 /** The upper storey: balcony floor to the springing of its vault. */
 export const storeyHeight=5.2;
 /**
+ * How far the balcony steps out over the arcade. Blender held this as its own
+ * `BALCONY = 1.75` and `ground()` held it again as a band 1.6 m wide: two
+ * statements of one dimension, which is the shape of every drawn-against-
+ * walkable bug this scene has had. It is emitted into `dimensions.json` now,
+ * so the slab that is modelled and the floor that is walked are the same.
+ */
+export const balconyWidth=1.75;
+/**
  * The window bay: one flank of the design is glass from the floor to the
  * springing of the vault, in a single light rather than an arcade with a
  * clerestory over it.
@@ -277,7 +285,7 @@ export type Screen=ScreenSpec&{id:string;name:string;floor:Floor;open:boolean;bl
  */
 /** One bay of the outline, as a wall the rest of the code can read. */
 function wall(bay:Bay,base:number):ScreenSpec{
-  return {x:bay.x,z:bay.z,base,facing:bay.facing,
+  return {place:bay.index,x:bay.x,z:bay.z,base,facing:bay.facing,
     // A straight flank has no curvature, and its span is its length in
     // metres rather than an angle. `screen.ts` knows both forms.
     radius:bay.curve,span:bay.curve?bayWidth/bay.curve:bayWidth,
@@ -319,6 +327,39 @@ export function windowBays(rooms:GalleryRoom[]):ScreenSpec[]{
   const taken=new Set(galleryFlank.slice(0,rooms.length||1));
   return plan.bays.filter(b=>!taken.has(b.index)).map(b=>wall(b,h.base));
 }
+
+/**
+ * The upper storey, and what it is FOR.
+ *
+ * Until now the second floor was a row of windows and a stair that arrived at
+ * them: you could climb it and there was nothing up there. The hall itself
+ * owned no walls either — `getSlots` said so in as many words — so the
+ * museum's own works had nowhere to hang except inside the galleries.
+ *
+ * Those are the same problem. Every bay the balcony passes has a wall above
+ * the arcade, nine metres up and five metres tall, facing the middle of the
+ * room. Hanging the hall's own works there makes the balcony a gallery you
+ * walk, puts the cube at eye level beside you, and gives the climb a reason.
+ */
+export function balconyWalls(rooms:GalleryRoom[]){
+  const h=hallOf(rooms), fillers=windowBays(rooms);
+  // The glazed flank is glass from the floor to the vault, so there is no
+  // wall over it. Read the same way the arcade reads it, from the same list
+  // in the same order, or the two will disagree about which flank is which.
+  const glazed=new Set(fillers
+    .filter((_,i)=>fillerKind(i,fillers.length)==='window').map(b=>b.place));
+  // Clear of the stone, not flush with it: a frame has depth, and the wall
+  // behind is bent.
+  const clear=.07;
+  return hallPlan(rooms).bays.filter(b=>!glazed.has(b.index)).map((b,i)=>({
+    place:b.index, id:'hall-u'+b.index, name:'幻境大廳 · 樓座 '+(i+1),
+    x:b.x+Math.sin(b.facing)*clear, z:b.z+Math.cos(b.facing)*clear,
+    base:h.base+screenHeight, facing:b.facing,
+  }));
+}
+/** How far in front of the upper wall a visitor stands to look: the middle of
+ *  the balcony band, not the three and a quarter metres a gallery allows. */
+export const balconyStand=.9;
 
 // A portal is the doorway in one screen. Walking into it carries the visitor
 // into that museum or exhibition; the hall is the index, so adding a category
@@ -565,7 +606,9 @@ export function hallStair(rooms:GalleryRoom[]){
     radius,width:stairWidth,rise,span,from,
     slope:rise/(span*radius),
     /** The balcony it lands on: a band inside the outline, along the walls. */
-    deck:{inset:.1,width:1.6,top:h.base+rise},
+    // Inset from the wall and short of the lip, so the walkable strip is
+    // strictly inside the slab that is drawn and no step lands on nothing.
+    deck:{inset:.1,width:balconyWidth-.22,top:h.base+rise},
     // A flat landing where the flight meets the balcony. Without it the top
     // tread is nine tenths of a metre short of the deck's inner edge, and
     // the visitor has to know to steer outward or they climb to a dead end.
