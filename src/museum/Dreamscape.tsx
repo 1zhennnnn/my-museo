@@ -9,7 +9,7 @@ import {Suspense,useEffect,useMemo,useRef} from 'react';
 import {useFrame,useLoader} from '@react-three/fiber';
 import * as T from 'three';
 import type {Vec3} from './collection';
-import {archApex,daisRadius,fillers,hallBench,hallFacing,hallPlinths,hallReach,portalHeight,hallStair,portalWidth,portals,screenHeight,screens,storeyHeight,wallThickness,windowBays,type Bench,type Building,type Hall,type GalleryRoom,type Portal,type Screen} from './building';
+import {apron,archApex,daisRadius,fillers,hallBench,hallFacing,hallPlinths,hallReach,portalHeight,hallStair,portalWidth,portals,screenHeight,screens,storeyHeight,wallThickness,windowBays,type Bench,type Building,type Hall,type GalleryRoom,type Portal,type Screen} from './building';
 import type {ScreenSpec} from './screen';
 import {balustradeSection,benchSection,handrailSection,stairSection,sweptArc,type Section} from './sweep';
 import {frameGeometry,gilt} from './frame';
@@ -20,6 +20,7 @@ import {Arcade,hallStone,stoneColor,useIridescence,type BayKind} from './Arcade'
 import {ArtCube} from './ArtCube';
 import {BlossomJar} from './Foliage';
 import {ribbon} from './ribbon';
+import {outline} from './plan';
 import type {Opening} from './intro';
 
 /** What an entrance tells the visitor before they walk through it. */
@@ -117,18 +118,45 @@ function Sky({hall}:{hall:Hall}){
 // from is mostly reflection. Half-transparent and glossy, with the room's own
 // masses mirrored underneath it — real mirroring would want a second render
 // pass, and an arcade is simple enough to stand in for itself.
+/** The slab, about two metres, so one texture tile is one stone. */
+const slabSize=2.1;
+/**
+ * The floor, cut to the room's own outline.
+ *
+ * It was a disc of `hall.radius` — which on a racetrack is the HALF-WIDTH.
+ * It stopped eight metres short of each end, so a visit began with the
+ * visitor standing past the edge of the stone they were walking on and the
+ * ceremonial steps hanging over nothing. `inside()` knew the shape all
+ * along; only the thing that drew it did not.
+ */
 function Floor({hall}:{hall:Hall}){
-  const sides=64, reach=hall.radius/Math.cos(Math.PI/sides);
-  // One tile is one slab, and the design's slabs are about two metres.
-  const slabs=Math.round(reach*2/2.1);
+  // The slab and the skirt below it, both from `outline` so they cannot
+  // disagree with each other or with the floor the walk stands on.
+  const {face,skirt}=useMemo(()=>{
+    const shape=new T.Shape();
+    // Shape y maps to world -z under the -90 degree turn these take below,
+    // which puts the face's normal up and the extrusion's depth upward too.
+    outline(hall,apron).forEach(({x,z}:{x:number;z:number},i:number)=>
+      i?shape.lineTo(x-hall.cx,-(z-hall.cz)):shape.moveTo(x-hall.cx,-(z-hall.cz)));
+    shape.closePath();
+    const face=new T.ShapeGeometry(shape);
+    // ShapeGeometry's UVs are the shape's own coordinates, in metres, so
+    // the slab size is a scale rather than a repeat count.
+    const uv=face.attributes.uv as T.BufferAttribute;
+    for(let i=0;i<uv.count;i++)
+      uv.setXY(i,uv.getX(i)/slabSize,uv.getY(i)/slabSize);
+    const skirt=new T.ExtrudeGeometry(shape,{depth:1.8,bevelEnabled:false});
+    return {face,skirt};
+  },[hall]);
+  useEffect(()=>()=>{face.dispose();skirt.dispose();},[face,skirt]);
   const stone=sharedSurface('hall-floor',()=>({draw:marble,size:512,
-    repeat:[slabs,slabs],relief:.5,gloss:[.05,.16],height:stoneGrain}));
+    repeat:[1,1],relief:.5,gloss:[.05,.16],height:stoneGrain}));
   const cream=sharedSurface('travertine',()=>({draw:travertine,size:512,
     repeat:[6,6],relief:.5,gloss:[.5,.68]}));
   return <group position={[hall.cx,hall.base,hall.cz]}>
     {/* The slab the floor is the top of, so the rim is an edge and not a hole. */}
-    <mesh position={[0,-.9,0]} raycast={()=>null}>
-      <cylinderGeometry args={[reach,reach*.97,1.8,sides,1,true]}/>
+    <mesh geometry={skirt} position={[0,-1.8,0]} rotation={[-Math.PI/2,0,0]}
+      raycast={()=>null}>
       <meshStandardMaterial color="#e7cdd4" roughness={.72} side={T.DoubleSide}/>
     </mesh>
     {/* Opaque, and polished rather than see-through. It used to be half
@@ -136,8 +164,8 @@ function Floor({hall}:{hall:Hall}){
         which read as pale slabs standing on the floor rather than as
         reflections — and let the sky through besides. A glossy surface with
         the room's own light on it is both more legible and more honest. */}
-    <mesh position={[0,.003,0]} rotation={[-Math.PI/2,0,0]} receiveShadow>
-      <circleGeometry args={[reach,sides]}/>
+    <mesh geometry={face} position={[0,.003,0]} rotation={[-Math.PI/2,0,0]}
+      receiveShadow>
       <meshStandardMaterial map={stone.map} normalMap={stone.normalMap}
         normalScale={new T.Vector2(.34,.34)} roughnessMap={stone.roughnessMap}
         metalness={.22} envMapIntensity={1.5}/>
@@ -154,7 +182,7 @@ function Floor({hall}:{hall:Hall}){
         step the walk test allows, so it can be walked straight onto and needs
         no collision of its own. */}
     <mesh position={[0,.18,0]} receiveShadow castShadow>
-      <cylinderGeometry args={[daisRadius,daisRadius+.05,.36,sides]}/>
+      <cylinderGeometry args={[daisRadius,daisRadius+.05,.36,64]}/>
       <meshStandardMaterial map={cream.map} normalMap={cream.normalMap}
         normalScale={new T.Vector2(.4,.4)} roughnessMap={cream.roughnessMap}
         metalness={.02} envMapIntensity={.85}/>

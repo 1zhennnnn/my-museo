@@ -118,3 +118,32 @@ export function inside(h:Hall,x:number,z:number,margin=0){
   const d=Math.abs(dz)-quarter;
   return Math.hypot(dx,d)<=r;
 }
+
+/**
+ * The outline as a closed ring of points, for anything that has to DRAW the
+ * room rather than ask questions about it.
+ *
+ * `inside()` knew the shape and the floor did not: the floor was a disc of
+ * `hall.radius`, which on a racetrack is the half-width. It stopped eight
+ * metres short of each end, so the visitor arrived standing past the edge of
+ * the stone they were walking on and the ceremonial steps hung over nothing.
+ * One outline, read by both.
+ *
+ * Anticlockwise from the far end's apex, matching the order the bays are
+ * laid out in. `out` widens it — the apron the floor carries past the wall.
+ */
+export function outline(h:Hall,out=0,perEnd=28):{x:number;z:number}[]{
+  const r=h.half+out, quarter=h.straight/2, ring:{x:number;z:number}[]=[];
+  const arc=(cz:number,from:number)=>{
+    for(let i=0;i<=perEnd;i++){
+      const a=from+Math.PI*i/perEnd;
+      ring.push({x:h.cx+Math.cos(a)*r,z:cz+Math.sin(a)*r});
+    }
+  };
+  // The far end, +x junction round to -x; then the near end, -x round to +x.
+  // The two straight flanks are the segments BETWEEN those arcs, which a
+  // closed polygon draws for free.
+  arc(h.cz+quarter,0);
+  arc(h.cz-quarter,Math.PI);
+  return ring;
+}

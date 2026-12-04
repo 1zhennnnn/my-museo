@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {inside,layout,type Hall} from './plan.ts';
+import {inside,layout,outline,type Hall} from './plan.ts';
 
 const W=8.6;
 const near=(a:number,b:number,slack=1e-9,what='')=>
@@ -65,4 +65,31 @@ test('inside knows the room from the void',()=>{
   assert.ok(inside(h,h.cx,h.cz+h.straight/2+h.half-.1),'just short of the far end');
   assert.ok(!inside(h,h.cx,h.cz+h.straight/2+h.half+.1),'just past it');
   assert.ok(!inside(h,h.cx+h.half+.1,h.cz),'and past the flank');
+});
+
+test('the outline a thing is DRAWN from is the one inside() knows',()=>{
+  // The floor used to be a disc of the hall's radius, which on a racetrack
+  // is its half-width: it stopped eight metres short of each end, and the
+  // visitor arrived standing past the edge of the stone. These are now one
+  // shape, so the test is that every point of the drawn ring is on the
+  // boundary that `inside` draws.
+  for(const sides of [2,3,5,8]){
+    const h=layout(W,5,sides);
+    const ring=outline(h);
+    assert.ok(ring.length>40,'enough points to be a curve');
+    for(const p of ring){
+      assert.ok(inside(h,p.x,p.z,-1e-6),`(${p.x.toFixed(2)},${p.z.toFixed(2)}) is outside the room`);
+      assert.ok(!inside(h,p.x,p.z,.01),'and it is the edge, not the middle');
+    }
+    // It reaches both ends and both flanks.
+    const zs=ring.map(p=>p.z), xs=ring.map(p=>p.x);
+    near(Math.max(...zs),h.cz+h.straight/2+h.half,1e-9,'the far end');
+    near(Math.min(...zs),h.cz-h.straight/2-h.half,1e-9,'the near end');
+    near(Math.max(...xs),h.cx+h.half,1e-9,'the +x flank');
+    near(Math.min(...xs),h.cx-h.half,1e-9,'the -x flank');
+    // An apron widens it everywhere, by the same amount.
+    const wide=outline(h,.4);
+    near(Math.max(...wide.map(p=>p.z)),h.cz+h.straight/2+h.half+.4,1e-9,'apron at the end');
+    near(Math.max(...wide.map(p=>p.x)),h.cx+h.half+.4,1e-9,'apron at the flank');
+  }
 });

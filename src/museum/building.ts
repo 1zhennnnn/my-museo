@@ -49,7 +49,8 @@ export const hall={cx:0,cz:-300,base:0};
  * two metres wide. That is not an arcade, it is five walls.
  */
 export const bayWidth=8.6;
-const apron=.4;
+/** How far the floor runs past the wall, so the rim is never the wall's foot. */
+export const apron=.4;
 /** The disc inlaid in the middle of the floor, which the cube hangs over. */
 export const daisRadius=4.3;
 
