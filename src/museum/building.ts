@@ -453,27 +453,36 @@ function arrivalFrame(rooms:GalleryRoom[]){
     const push=least/out;
     return {x:h.cx+dx*push,z:h.cz+dz*push};
   };
-  return {h,ex,ez,ahead,aside,clear,
+  // How far the room goes in each of the two directions this frame uses.
+  // A drum had one reach and these were the same number, so every piece of
+  // furniture was placed as a fraction of it. In a room two thirds as wide
+  // as it is long that scaled "forward" by the half-WIDTH, and the whole
+  // arrangement huddled into the first quarter of the hall with twenty
+  // metres of bare floor behind it.
+  const lengthwise=h.straight/2+h.half, across=h.half;
+  return {h,ex,ez,ahead,aside,clear,lengthwise,across,
+    /** `forward` and `side` are fractions of the room, not metres. */
     at:(forward:number,side:number,bulk=0)=>clear(
-      ex+ahead.x*forward+aside.x*side,
-      ez+ahead.z*forward+aside.z*side,bulk)};
+      ex+ahead.x*forward*lengthwise+aside.x*side*across,
+      ez+ahead.z*forward*lengthwise+aside.z*side*across,bulk)};
 }
 
 export function hallPlinths(rooms:GalleryRoom[]){
   const {h,at}=arrivalFrame(rooms);
-  const reach=hallReach(rooms);
-  // Near-left and cropped; mid-right; far-left. Distances are fractions of
-  // the room so the arrangement survives the rotunda changing size.
-  // The frame's edge is about 40° off the view axis at this lens and aspect,
-  // so `aside/forward` has to stay under ~0.8 for a thing to be in shot at
-  // all. The first placement sits just inside that: large, near, and cropped.
+  // Near-left and cropped; mid-right; then one far down the hall. Fractions
+  // of the room, so the arrangement survives it changing size.
+  //
+  // The third one used to sit two metres beyond the second. In a drum that
+  // was the back of the room; here it left the last twenty metres empty and
+  // the long view — the whole point of this shape — ended on bare floor.
+  // It stands near the far end now, and measures the length by being small.
   const places:[number,number,number,number][]=[
     [.30,-.22,1.46,.70],   // forward, aside, height, radius — near left, cropped
-    [.80, .52,1.02,.56],   // far right, clear of the bench in front of it
-    [.82,-.28,1.18,.60],   // far, left of centre — clear of both the near one and the dais
+    [.78, .52,1.02,.56],   // mid right, clear of the bench in front of it
+    [1.24,-.26,1.18,.60],  // far down the hall, left of the axis
   ];
   return places.map(([forward,side,height,radius],i)=>{
-    const spot=at(forward*reach,side*reach,radius);
+    const spot=at(forward,side,radius);
     return {id:'plinth-'+i,x:spot.x,z:spot.z,base:h.base,radius,height,
       turn:Math.atan2(h.cx-spot.x,h.cz-spot.z)+(i-1)*.4};
   });
@@ -491,7 +500,6 @@ export const benchRadius=2.4, benchSpan=2.2;
 export function hallBench(rooms:GalleryRoom[]){
   const reach2=arcReach(benchRadius,benchSpan,benchSection);
   const {h,at}=arrivalFrame(rooms);
-  const reach=hallReach(rooms);
   // Middle distance on the right, inside the frame. Placed by a fixed bearing
   // from the hall's centre it sat at 58° off the view axis — well outside a
   // 40° frame edge — which is why it was never once in shot.
@@ -507,7 +515,7 @@ export function hallBench(rooms:GalleryRoom[]){
   // sliver. Pushing it further out does not help: the dais clearance
   // holds it at a fixed radius from the middle, so what moves it in or out
   // of shot is its bearing, not its distance.
-  const spot=at(reach*.42,reach*.22,reach2.inner);
+  const spot=at(.42,.22,reach2.inner);
   // `turn` is the yaw of the bench's own frame, and the seat is swept along
   // an arc centred on it: so pointing the frame away from the middle of the
   // hall turns the bench's concave side back toward it, which is the way a
