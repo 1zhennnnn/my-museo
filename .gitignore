@@ -9,3 +9,4 @@ out/
 .tripo/
 ref/
 .claude/settings.local.json
+tools/blender/__pycache__/
