@@ -139,11 +139,18 @@ export function hallOf(rooms:GalleryRoom[]){
 export type Hall=ReturnType<typeof hallOf>;
 /** Where a visit begins: on the platform, looking across it at the entrances. */
 export function hallEntry(rooms:GalleryRoom[]):Vec3{
-  // At the near end, on the axis, looking the length of the hall. A drum
-  // had no "away" to look down; this one does, and the whole point of the
-  // shape is that the first view is the long one.
+  // On the axis at the near end, looking the length of the hall. A drum had
+  // no "away" to look down; this one does, and the whole point of the shape
+  // is that the first view is the long one.
+  //
+  // But not pushed into the apse. At 45% out into the half-round the
+  // visitor stood 6.2 m from that end's centre and the flight sweeps round
+  // it at 11.1 — three and a half metres behind them, eight metres high at
+  // that bearing. Turning round on arrival was a wall. A quarter of the way
+  // out they are nearly eight metres clear of it and the same flight reads
+  // as a staircase: an arc rising away across the end of the room.
   const h=hallOf(rooms);
-  return [h.cx,eyeHeight,h.cz-h.straight/2-h.half*.45];
+  return [h.cx,eyeHeight,h.cz-h.straight/2-h.half*.25];
 }
 /**
  * Which way the visitor faces on arrival: across the dais at the middle of the
@@ -326,8 +333,16 @@ export const balconyWidth=1.75;
 export const cubeSize=6.2;
 /** Tipped about one axis only. More than this and the rows stop being rows. */
 export const cubeTilt=.13;
-/** Clear air under it: the visitor walks beneath the collection. */
-export const cubeHeadroom=2.3;
+/**
+ * How far its underside floats over the DAIS — not over the floor.
+ *
+ * It was held at 2.3 m so a visitor could walk beneath it. They cannot: the
+ * dais is solid now and it is wider than the cube, so the cube hangs
+ * entirely over stone nobody can stand on. Holding it clear of a floor
+ * nobody can reach only pushed it out of the top of the frame on arrival.
+ * In the design it rests just above the dais, and so does this.
+ */
+export const cubeFloat=.7;
 /** Half its height once tipped — a cube on a tilt is taller than its side. */
 export function cubeReach(size=cubeSize,tilt=cubeTilt){
   return size/2*(Math.cos(tilt)+Math.sin(tilt));
@@ -335,7 +350,7 @@ export function cubeReach(size=cubeSize,tilt=cubeTilt){
 export function hallCube(rooms:GalleryRoom[]){
   const h=hallOf(rooms);
   return {x:h.cx,z:h.cz,size:cubeSize,tilt:cubeTilt,
-    y:h.base+cubeHeadroom+cubeReach()};
+    y:h.base+daisHeight+cubeFloat+cubeReach()};
 }
 
 /**
@@ -398,7 +413,35 @@ export function screens(rooms:GalleryRoom[]):Screen[]{
  * were wrong: a blind arch at this size reads as no arch at all, and a ring
  * of windows with three doors in it is not an arcade.
  */
-export type Filler='window'|'vista'|'alcove';
+export type Filler='window'|'vista'|'alcove'|'blind';
+/**
+ * The places the flight climbs across.
+ *
+ * A stair that rises against a wall crosses whatever is in that wall —
+ * there is no placing it that avoids this, only a choice about what it
+ * crosses. It was crossing three decorated recesses at 8.1 m, 4.7 m and
+ * 1.3 m: a solid ramp standing in front of three niches with pictures in
+ * them. The test that was meant to catch this only looked at gallery
+ * doorways, so it never saw a thing.
+ *
+ * So the bays it crosses carry no opening. Derived from the flight itself
+ * rather than named, because moving the stair must move this with it.
+ */
+export function stairBays(rooms:GalleryRoom[]){
+  const s=hallStair(rooms), p=hallPlan(rooms), crossed=new Set<number>();
+  for(const bay of p.bays){
+    // Both edges of the bay, not just its middle: a flight that clips the
+    // last half-metre of an arch has still clipped it.
+    const tx=Math.cos(bay.facing), tz=-Math.sin(bay.facing);
+    for(const d of [-bayWidth/2,0,bayWidth/2]){
+      const x=bay.x+tx*d, z=bay.z+tz*d;
+      const out=Math.hypot(x-s.cx,z-s.cz);
+      const along=since(Math.atan2(x-s.cx,z-s.cz),s.from);
+      if(along<=s.span&&out>s.radius-s.width/2){crossed.add(bay.index);break;}
+    }
+  }
+  return crossed;
+}
 /**
  * Every bay a gallery did not take, and what stands in it.
  *
@@ -414,7 +457,7 @@ export type Filler='window'|'vista'|'alcove';
  */
 export function fillers(rooms:GalleryRoom[]):{bay:ScreenSpec;role:Filler}[]{
   const {vista,flanks}=places(rooms);
-  const rest=windowBays(rooms);
+  const rest=windowBays(rooms), behindStair=stairBays(rooms);
   const free=new Set(rest.map(b=>b.place));
   // One whole SIDE in glass, which is what the design has. Taken as "the
   // last 45% of the list" it was a run of bays counted round the perimeter,
@@ -423,7 +466,9 @@ export function fillers(rooms:GalleryRoom[]):{bay:ScreenSpec;role:Filler}[]{
   const spare=flanks.map(f=>f.filter(i=>free.has(i)));
   const glazed=new Set(spare[0].length>=spare[1].length?spare[0]:spare[1]);
   return rest.map(bay=>({bay,
-    role:bay.place===vista?'vista':glazed.has(bay.place)?'window':'alcove'}));
+    role:bay.place===vista?'vista'
+      :behindStair.has(bay.place)?'blind'
+      :glazed.has(bay.place)?'window':'alcove'}));
 }
 /** Every bay a gallery did not take: the window flank, the ends, and any
  *  of the gallery flank left over. */
@@ -714,6 +759,24 @@ export type Building=ReturnType<typeof museumPlan>;
 export const stairSlope=.49;      // about 26°, read off the design
 /** As steep as the flight is allowed to get when the ring is crowded. */
 export const stairSteepest=.78;
+/**
+ * How much of the flight is a flat bottom landing.
+ *
+ * Without one the flight is a helix from its first millimetre, so the only
+ * place a visitor may step onto it is where it is still under the 20 cm the
+ * walk will climb: 2.1 degrees of 99, an arc 41 cm long. Ten degrees up it
+ * is already a metre high — a wall. Everyone who tried to use the stair
+ * walked into its side and stopped, which is why it read as not connected
+ * to anything.
+ *
+ * A flat bottom is what a real flight has, and it makes the whole of that
+ * stretch a place you can step on from any direction.
+ */
+export const stairFoot=.12;
+/** Where the flight has got to, as a fraction of its rise, `t` along it. */
+export function stairClimb(t:number,foot=stairFoot){
+  return t<=foot?0:(t-foot)/(1-foot);
+}
 export const stairWidth=2.5;
 export function hallStair(rooms:GalleryRoom[]){
   const h=hallOf(rooms);
@@ -726,17 +789,27 @@ export function hallStair(rooms:GalleryRoom[]){
   // bearing the visit begins on, because `hallEntry` puts the visitor at eye
   // height above the hall's base — on the flight that is inside the stone.
   //
-  // `fan` seats the galleries around the far bearing and the arrival is at
-  // zero, so what is left is two arcs, one each side. The flight takes one.
   // Round the near end, which is the one no gallery stands on. Bearings
-  // here are measured from that end's own centre, in the slot convention,
-  // so the half-round runs from a quarter turn through a half to three
-  // quarters; the foot sits at the flank it meets and it climbs away.
+  // here are measured from that end's own centre, in the slot convention:
+  // a quarter turn is the +x junction, a half turn is the apex the visit
+  // begins on, three quarters is the -x junction.
+  //
+  // The flight has to live inside this half-round, between the two
+  // junctions — a quarter turn and three quarters. Past either of them the
+  // outline stops being a circle about this centre, so the head loses the
+  // balcony it is supposed to land on, and it starts eating into the
+  // glazed flank. It needs 99 degrees of the 180 available, which means
+  // the apex the visit begins on always falls somewhere under it.
+  //
+  // So the flight stays and the ARRIVAL moves. See `hallEntry`.
   const span=Math.min(Math.PI*.92,rise/(stairSlope*radius));
   const from=Math.PI/2+.08;
   return {cx:h.cx,cz:h.cz-h.straight/2,base:h.base,
     radius,width:stairWidth,rise,span,from,
-    slope:rise/(span*radius),
+    // The pitch of the climbing part, which is steeper than the whole arc
+    // because the bottom of it is flat.
+    slope:rise/((1-stairFoot)*span*radius),
+    foot:stairFoot,
     /** The balcony it lands on: a band inside the outline, along the walls. */
     // Inset from the wall and short of the lip, so the walkable strip is
     // strictly inside the slab that is drawn and no step lands on nothing.
@@ -780,7 +853,7 @@ export function surfaces(x:number,z:number,plan:Building):number[]{
     const out=Math.hypot(x-s.cx,z-s.cz);
     const along=since(bearing(s,x,z),s.from);
     if(along<=s.span&&Math.abs(out-s.radius)<=s.width/2)
-      found.push(s.base+s.rise*(along/s.span));
+      found.push(s.base+s.rise*stairClimb(along/s.span));
     const onto=since(bearing(s,x,z),s.landing.from);
     if(onto<=s.landing.span&&out>=s.landing.inner&&out<=s.landing.outer)
       found.push(s.landing.top);

@@ -9,7 +9,7 @@ import {Suspense,useEffect,useMemo,useRef} from 'react';
 import {useFrame,useLoader} from '@react-three/fiber';
 import * as T from 'three';
 import type {Vec3} from './collection';
-import {apron,archApex,daisHeight,daisRadius,fillers,hallBench,hallCube,hallFacing,hallPlinths,hallReach,portalHeight,hallStair,portalWidth,portals,screenHeight,screens,storeyHeight,wallThickness,windowBays,type Bench,type Building,type Hall,type GalleryRoom,type Portal,type Screen} from './building';
+import {apron,archApex,daisHeight,daisRadius,fillers,hallBench,hallCube,hallFacing,hallPlinths,hallReach,portalHeight,hallStair,portalWidth,portals,screenHeight,screens,stairClimb,storeyHeight,wallThickness,windowBays,type Bench,type Building,type Hall,type GalleryRoom,type Portal,type Screen} from './building';
 import type {ScreenSpec} from './screen';
 import {balustradeSection,benchSection,handrailSection,stairSection,sweptArc,type Section} from './sweep';
 import {frameGeometry,gilt} from './frame';
@@ -528,7 +528,7 @@ function Canvas2D({url,w,h}:{url:string;w:number;h:number}){
  */
 function stairPart(stair:ReturnType<typeof hallStair>,section:Section){
   const {position,index}=sweptArc(stair.radius,stair.span,section,
-    {steps:72,round:0,rise:stair.rise});
+    {steps:72,round:0,rise:stair.rise,climb:t=>stairClimb(t,stair.foot)});
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.BufferAttribute(position,3));
   g.setIndex(new T.BufferAttribute(index,1));
@@ -711,7 +711,7 @@ export function Dreamscape({plan,layout,opening}:{plan:Building;layout:Layout;op
   // from three separate loops that could disagree about what stands where.
   // A place in the ring is a module and a role: the stonework only knows
   // whether the arch goes through, and what is behind it is fittings.
-  type Role='gallery'|'niche'|'vista'|'alcove'|'window';
+  type Role='gallery'|'niche'|'vista'|'alcove'|'window'|'blind';
   const ring=useMemo(()=>[
     ...screens(rooms).map(s=>({role:(s.open?'gallery':'niche') as Role,
       bay:s as ScreenSpec})),
@@ -766,7 +766,11 @@ export function Dreamscape({plan,layout,opening}:{plan:Building;layout:Layout;op
     <Arcade at={[0,hall.base,0]} thickness={wallThickness}
       storey={screenHeight} crown={screenHeight+storeyHeight}
       places={ring.map(({role,bay})=>({
-        kind:(role==='niche'?'blind':role==='window'?'glazed':'open') as BayKind,
+        // `niche` is a gallery that exists but is not built yet; `blind` is
+        // a bay with nothing behind it at all, which is what the bays the
+        // stair climbs across have to be. Both are drawn as solid wall.
+        kind:(role==='niche'||role==='blind'?'blind'
+          :role==='window'?'glazed':'open') as BayKind,
         x:bay.x,z:bay.z,facing:bay.facing,curve:bay.radius}))}/>
     {ring.map(({role,bay},i)=>role==='vista'
       ? <Vista key={'v'+i} bay={bay}/>

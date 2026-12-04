@@ -6,7 +6,7 @@
 //   npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {archApex,archCurve,balconyStand,balconyWalls,balconyWidth,bayWidth,contains,cubeHeadroom,daisHeight,cubeReach,cubeSize,fillers,hallCube,places,daisRadius,ground,hallBench,hallEntry,hallFacing,hallOf,hallOverview,hallPlan,hallPlinths,hallReach,hallStair,museumPlan,portalHeight,portalWidth,portals,ringPlaces,screenHeight,screens,suites,type GalleryRoom,walkRise,walkSlice,walkSpeed,walkStep,windowBays} from './building.ts';
+import {archApex,archCurve,balconyStand,balconyWalls,balconyWidth,bayWidth,contains,cubeFloat,daisHeight,stairBays,stairClimb,stairSteepest,cubeReach,cubeSize,fillers,hallCube,places,daisRadius,ground,hallBench,hallEntry,hallFacing,hallOf,hallOverview,hallPlan,hallPlinths,hallReach,hallStair,museumPlan,portalHeight,portalWidth,portals,ringPlaces,screenHeight,screens,suites,type GalleryRoom,walkRise,walkSlice,walkSpeed,walkStep,windowBays} from './building.ts';
 import {stairSection,sweptArc} from './sweep.ts';
 import {eyeHeight} from './room.ts';
 import {inside} from './plan.ts';
@@ -231,8 +231,11 @@ test('the flight you see is the flight you can walk on',()=>{
   // and every tread is asked of ground().
   for(const rooms of cases){
     const plan=museumPlan(rooms), s=plan.stair;
+    // Built exactly as Dreamscape builds it, climb profile and all — the
+    // flat bottom has to be in the mesh and in `ground()` or the first
+    // tread is drawn in a different place from where it is stood on.
     const {position}=sweptArc(s.radius,s.span,stairSection,
-      {steps:72,round:0,rise:s.rise});
+      {steps:72,round:0,rise:s.rise,climb:u=>stairClimb(u,s.foot)});
     const n=stairSection.length, rings=position.length/3/n;
     const turn=s.from+s.span/2, cos=Math.cos(turn), sin=Math.sin(turn);
     let checked=0;
@@ -439,12 +442,12 @@ test('the cube hangs over the dais, clear overhead and under the balcony',()=>{
     const h=hallOf(rooms), c=hallCube(rooms), reach=cubeReach();
     near(c.x,h.cx,1e-9,'over the middle of the room');
     near(c.z,h.cz,1e-9,'on the axis');
-    // Clear air underneath: the visitor's eye is at 1.68 m and their head a
-    // little over that, so anything less than this is walked into.
+    // It rests over the dais, which is solid and wider than it is, so
+    // nobody can ever stand underneath it — which is what lets it sit this
+    // low. The thing to check is that it clears the stone it floats over.
     const under=c.y-reach;
-    assert.ok(under>eyeHeight+.4,
-      `its underside is at ${under.toFixed(2)} m and an eye is at ${eyeHeight}`);
-    near(under,cubeHeadroom,1e-9,'and exactly the headroom it asks for');
+    near(under,daisHeight+cubeFloat,1e-9,'floats the design\'s gap over the dais');
+    assert.ok(under>daisHeight,'and is clear of the stone itself');
     // It rises past the arches, which is what makes it the centrepiece, but
     // not through the balcony it is seen from.
     assert.ok(c.y+reach>archApex,'it stands above the arch crowns');
@@ -477,5 +480,54 @@ test('the dais is solid, and round, and the walk goes round it',()=>{
       assert.ok(got<daisRadius+.9,
         `stopped ${(got-daisRadius).toFixed(2)} m short of the dais — invisible air`);
     }
+  }
+});
+
+test('nothing with an opening in it stands behind the flight',()=>{
+  // The old version of this asked only about gallery doorways, and the
+  // stair was climbing across three decorated recesses — at 8.1 m, 4.7 m
+  // and 1.3 m — without a word. A stair against a wall crosses what is in
+  // that wall; the only choice is what it crosses, and the answer has to be
+  // "plain plaster".
+  for(const rooms of cases){
+    const crossed=stairBays(rooms);
+    assert.ok(crossed.size>0,'the flight does cross some of the wall');
+    const built=new Map(fillers(rooms).map(f=>[f.bay.place,f.role as string]));
+    for(const g of screens(rooms))built.set(g.place,'gallery');
+    for(const place of crossed)
+      assert.equal(built.get(place),'blind',
+        `place ${place} is a ${built.get(place)} and the flight climbs over it`);
+    // And the bays it does NOT cross are not needlessly blinded.
+    for(const [place,role] of built)
+      if(role==='blind')assert.ok(crossed.has(place),
+        `place ${place} is walled up for no reason`);
+  }
+});
+
+test('there is a stretch of the flight wide enough to actually step onto',()=>{
+  // The flight was a helix from its first millimetre, so the only place a
+  // visitor could board was where it was still under the step the walk
+  // allows: 2.1 degrees of 99, an arc 41 cm long. Approach it anywhere else
+  // and they walked into its side and stopped — which is why it read as
+  // going nowhere. A flat bottom is what makes it a stair.
+  for(const rooms of cases){
+    const plan=museumPlan(rooms), s=plan.stair;
+    // Walk the flight and find every point a visitor on the floor could
+    // step onto, measured through the real `ground()`.
+    let boardable=0;
+    const samples=400;
+    for(let i=0;i<samples;i++){
+      const a=s.from+s.span*i/(samples-1);
+      const x=s.cx+Math.sin(a)*s.radius, z=s.cz+Math.cos(a)*s.radius;
+      const y=ground(x,z,plan,s.base);
+      if(y!==null&&y-s.base<=walkRise)boardable++;
+    }
+    const arc=boardable/samples*s.span*s.radius;
+    assert.ok(arc>1.5,
+      `only ${arc.toFixed(2)} m of the flight can be stepped onto from the floor`);
+    // And the flat bottom has not made the rest of it too steep to climb.
+    assert.ok(walkSpeed*walkSlice*s.slope<walkRise,
+      `the climbing part lifts ${(walkSpeed*walkSlice*s.slope).toFixed(3)} m a step`);
+    assert.ok(s.slope<stairSteepest,`${s.slope.toFixed(2)} is steeper than allowed`);
   }
 });

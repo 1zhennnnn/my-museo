@@ -25,6 +25,14 @@ export interface Sweep {
   round?:number;
   /** Height gained from one end of the arc to the other. A helix. */
   rise?:number;
+  /**
+   * How that height is spent along the arc, 0 to 1. The default is a
+   * straight helix. A flight wants a flat stretch at the bottom, and the
+   * SAME function has to be given to whatever decides where the visitor's
+   * feet are — draw a helix and walk a profile and the two disagree about
+   * where the first step is.
+   */
+  climb?:(t:number)=>number;
 }
 
 /**
@@ -41,7 +49,7 @@ export interface Sweep {
  * sections and one of them climbing.
  */
 export function sweptArc(radius:number,span:number,profile:Section,
-  {steps=56,round=.11,rise=0}:Sweep={}):Swept{
+  {steps=56,round=.11,rise=0,climb=(t:number)=>t}:Sweep={}):Swept{
   const n=profile.length;
   const position=new Float32Array((steps+1)*n*3);
   const index=new Uint32Array(steps*(n-1)*6);
@@ -50,7 +58,7 @@ export function sweptArc(radius:number,span:number,profile:Section,
     const t=s/steps, a=(t-.5)*span;
     const u=round>0?Math.min(1,Math.min(t,1-t)/round):1;
     const k=Math.sqrt(Math.max(0,1-(1-u)*(1-u)));
-    const lift=rise*t;
+    const lift=rise*climb(t);
     const sin=Math.sin(a), cos=Math.cos(a);
     for(let j=0;j<n;j++){
       const r=radius+profile[j][0]*k;
