@@ -86,8 +86,14 @@ const files=modules.map(kind=>`/models/bay-${kind}.glb`);
 const baked=[...modules.map(kind=>`/models/ao-${kind}.png`),
   ...modules.map(kind=>`/models/bounce-${kind}.png`)];
 
-/** Where one bay stands: its bearing from the middle of the hall. */
-export interface Placement {kind:BayKind; angle:number}
+/**
+ * Where one bay stands. Not a bearing any more: the hall is a racetrack, so
+ * its bays sit on two straight flanks and two half-round ends and there is
+ * no single centre to measure an angle from. Each carries its own place,
+ * the way its face looks, and the curvature it is bent to — zero on a
+ * flank.
+ */
+export interface Placement {kind:BayKind; x:number; z:number; facing:number; curve:number}
 
 /**
  * One module, bent to the rotunda and stood at a list of bearings.
@@ -96,18 +102,27 @@ export interface Placement {kind:BayKind; angle:number}
  * stone can carry this project's painted surface and the balustrade a sheet
  * of glass without either costing a draw call of its own.
  */
-function Repeat({pieces,angles,lift=0,ao,bounce}:{
+function Repeat({pieces,at,lift=0,ao,bounce}:{
   pieces:{material:string;geometry:T.BufferGeometry}[];
-  angles:number[]; lift?:number; ao?:T.Texture; bounce?:T.Texture;
+  at:Placement[]; lift?:number; ao?:T.Texture; bounce?:T.Texture;
 }){
   const stone=hallStone(), glass=useGlass(), pearl=useIridescence();
-  const matrices=useMemo(()=>angles.map(angle=>{
+  const matrices=useMemo(()=>at.map(p=>{
     const pose=new T.Object3D();
-    pose.position.y=lift;
-    pose.rotation.y=angle;
+    if(p.curve){
+      // `bend` strikes the arc about the module's own origin, so a curved
+      // bay is stood at its centre of curvature — the middle of the end it
+      // belongs to — and turned to face back out at itself.
+      pose.position.set(p.x+Math.sin(p.facing)*p.curve,lift,
+        p.z+Math.cos(p.facing)*p.curve);
+      pose.rotation.y=p.facing+Math.PI;
+    }else{
+      pose.position.set(p.x,lift,p.z);
+      pose.rotation.y=p.facing;
+    }
     pose.updateMatrix();
     return pose.matrix;
-  }),[angles,lift]);
+  }),[at,lift]);
   if(!matrices.length)return null;
   return <>{pieces.map((piece,i)=>
     <instancedMesh key={i} args={[piece.geometry,undefined,matrices.length]}
@@ -145,8 +160,8 @@ function Repeat({pieces,angles,lift=0,ao,bounce}:{
  * the stone you can see is the stone you cannot walk through. `storey` is how
  * far above the floor the loggia's own floor sits.
  */
-export function Arcade({at,radius,thickness,storey,crown,places}:{
-  at:[number,number,number]; radius:number; thickness:number; storey:number;
+export function Arcade({at,thickness,storey,crown,places}:{
+  at:[number,number,number]; thickness:number; storey:number;
   crown:number; places:Placement[];
 }){
   const loaded=useLoader(GLTFLoader,files);
@@ -169,34 +184,42 @@ export function Arcade({at,radius,thickness,storey,crown,places}:{
   const shade=maps.slice(0,modules.length);
   const bounced=maps.slice(modules.length);
 
-  // Bent to this rotunda's radius, which is decided by how many galleries the
-  // visitor keeps — so this is the one thing that cannot be done in Blender.
-  const shells=useMemo(()=>loaded.map(file=>
-    parts(file.scene).map(piece=>({
+  // Two of each module: one left flat for the straight flanks, one bent for
+  // the half-round ends. That is the whole reason the plan is a racetrack
+  // and not an ellipse — an ellipse would need a different bend for every
+  // bay, and with it a different bake.
+  const curves=useMemo(()=>
+    [...new Set(places.map(p=>p.curve))].sort((a,b)=>a-b),[places]);
+  const shells=useMemo(()=>loaded.map(file=>{
+    const flat=parts(file.scene);
+    return new Map(curves.map(curve=>[curve,flat.map(piece=>({
       material:piece.material,
-      geometry:bend(piece.geometry,radius,thickness),
-    }))),[loaded,radius,thickness]);
+      geometry:bend(piece.geometry,curve,thickness),
+    }))]));
+  }),[loaded,curves,thickness]);
   useEffect(()=>()=>{
-    for(const m of shells)for(const p of m)p.geometry.dispose();
+    for(const m of shells)for(const set of m.values())
+      for(const p of set)p.geometry.dispose();
   },[shells]);
 
-  const everywhere=useMemo(()=>places.map(p=>p.angle),[places]);
-  const bearings=useMemo(()=>kinds.map(kind=>
-    places.filter(p=>p.kind===kind).map(p=>p.angle)),[places]);
+  /** The bays of one kind, split by the curvature they are bent to. */
+  const byCurve=(of:(p:Placement)=>boolean)=>curves
+    .map(curve=>({curve,at:places.filter(p=>p.curve===curve&&of(p))}))
+    .filter(g=>g.at.length);
+  const arcade=(p:Placement)=>p.kind!=='glazed';
 
   return <group position={at}>
-    {kinds.map((kind,i)=>
-      <Repeat key={kind} pieces={shells[i]} angles={bearings[i]}
-        ao={shade[i]} bounce={bounced[i]}/>)}
-    {/* The upper storey stands on every bay alike, whatever is under it. */}
+    {kinds.flatMap((kind,i)=>byCurve(p=>p.kind===kind).map(g=>
+      <Repeat key={kind+g.curve} pieces={shells[i].get(g.curve)!} at={g.at}
+        ao={shade[i]} bounce={bounced[i]}/>))}
     {/* The upper storey stands on the arcade, not on the window wall: in
         the design the glass runs the full height of that flank. */}
-    <Repeat pieces={shells[3]} angles={bearings[0].concat(bearings[1])}
-      lift={storey} ao={shade[3]} bounce={bounced[3]}/>
-    {/* And the dome stands on that, closing the room. Eleven wedges of one
-        meridian: the bend turns a profile whose reach grows with height into
-        a surface of revolution, so a flat module makes a true dome. */}
-    <Repeat pieces={shells[4]} angles={everywhere} lift={crown}
-      ao={shade[4]} bounce={bounced[4]}/>
+    {byCurve(arcade).map(g=>
+      <Repeat key={'up'+g.curve} pieces={shells[3].get(g.curve)!} at={g.at}
+        lift={storey} ao={shade[3]} bounce={bounced[3]}/>)}
+    {/* And the vault over all of it. */}
+    {byCurve(()=>true).map(g=>
+      <Repeat key={'vault'+g.curve} pieces={shells[4].get(g.curve)!} at={g.at}
+        lift={crown} ao={shade[4]} bounce={bounced[4]}/>)}
   </group>;
 }

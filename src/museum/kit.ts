@@ -35,6 +35,11 @@ export function bendPoint(x:number,y:number,z:number,radius:number,thickness:num
  * would be subtly wrong on every curved surface.
  */
 export function bend(source:T.BufferGeometry,radius:number,thickness:number){
+  // A straight flank of the hall is a bay with no curvature at all, and the
+  // module is already built flat — so there is nothing to do but hand it
+  // back. Bending it to a very large radius would nearly work, which is
+  // worse: it would be wrong by a hair everywhere and right nowhere.
+  if(!radius)return source.clone();
   const geometry=source.clone();
   const position=geometry.getAttribute('position') as T.BufferAttribute;
   for(let i=0;i<position.count;i++){

@@ -692,13 +692,14 @@ export function Dreamscape({plan,layout,opening}:{plan:Building;layout:Layout;op
       intensity={105} distance={70} decay={1.3} color="#fff4e4"/>
     <Sky hall={hall}/>
     <Floor hall={hall}/>
-    {/* The arcade: three modelled modules, bent to this rotunda's radius and
-        repeated round the ring as instances. */}
-    <Arcade at={[hall.cx,hall.base,hall.cz]} radius={reach} thickness={wallThickness}
+    {/* The arcade. Each bay carries its own place and curvature rather
+        than a bearing: the hall is a racetrack, and the bays on its straight
+        flanks are not on any circle. */}
+    <Arcade at={[0,hall.base,0]} thickness={wallThickness}
       storey={screenHeight} crown={screenHeight+storeyHeight}
       places={ring.map(({role,bay})=>({
         kind:(role==='niche'?'blind':role==='window'?'glazed':'open') as BayKind,
-        angle:Math.atan2(bay.x-hall.cx,bay.z-hall.cz)}))}/>
+        x:bay.x,z:bay.z,facing:bay.facing,curve:bay.radius}))}/>
     {ring.map(({role,bay},i)=>role==='vista'
       ? <Vista key={'v'+i} bay={bay}/>
       : role==='alcove'

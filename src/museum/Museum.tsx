@@ -40,10 +40,17 @@ function Floorplan({pose,layout,collection,here}:{pose:Pose;layout:Layout;collec
       {marker}
     </svg>;
   }
-  const h=hallOf(layout.rooms), pad=5, side=(h.radius+pad)*2;
+  // The hall is a racetrack: two straight flanks closed by half-round ends.
+  // Drawn as a circle, the plan showed a drum — which is the one thing this
+  // room is not, and the thumbnail is where a visitor looks to find that out.
+  const h=hallOf(layout.rooms), pad=5, R=h.radius, run=h.straight/2;
+  const outline=[
+    'M',h.cx+R,h.cz-run,'L',h.cx+R,h.cz+run,
+    'A',R,R,0,0,1,h.cx-R,h.cz+run,'L',h.cx-R,h.cz-run,
+    'A',R,R,0,0,1,h.cx+R,h.cz-run,'Z'].join(' ');
   return <svg className="plan" role="img" aria-label="幻境大廳平面圖"
-    viewBox={[h.cx-h.radius-pad,h.cz-h.radius-pad,side,side].join(' ')}>
-    <circle cx={h.cx} cy={h.cz} r={h.radius} fill="#ded6c5"/>
+    viewBox={[h.cx-R-pad,h.cz-run-R-pad,(R+pad)*2,run*2+(R+pad)*2].join(' ')}>
+    <path d={outline} fill="#ded6c5"/>
     {screens(layout.rooms).map(s=>{
       const half=s.open?openingHalf(s,portalWidth):0;
       const arcs:[number,number][]=s.open?[[0,.5-half],[.5+half,1]]:[[0,1]];
@@ -51,7 +58,9 @@ function Floorplan({pose,layout,collection,here}:{pose:Pose;layout:Layout;collec
         {arcs.map(([from,to],i)=><polyline key={i} fill="none" strokeWidth=".46"
           stroke={s.open?'#4a463c':'#aaa49a'}
           points={arcPoints(s,7,from,to).map(q=>q.x+','+q.z).join(' ')}/>)}
-        <text x={h.cx+(s.x-h.cx)*1.2} y={h.cz+(s.z-h.cz)*1.2}>{s.name}</text>
+        {/* Just outside the bay's own wall, along its own normal. Scaling a
+            position out from the middle put the flank labels in the ends. */}
+        <text x={s.x-Math.sin(s.facing)*2.2} y={s.z-Math.cos(s.facing)*2.2}>{s.name}</text>
       </g>;
     })}
     {marker}

@@ -1,5 +1,6 @@
 import {footprint,eyeHeight,type Bounds,type BoxSpec} from './room.ts';
 import {arcReach,benchSection} from './sweep.ts';
+import {inside,layout,type Bay} from './plan.ts';
 import type { Vec3 } from './collection.ts';
 import {facets,openingHalf,screenFootprints,type ScreenSpec} from './screen.ts';
 
@@ -58,6 +59,13 @@ export const daisRadius=4.3;
  * circle exactly. This was computed separately in three places; if the three
  * ever disagreed the bays would stop meeting, so there is one of it now.
  */
+/**
+ * How the racetrack is divided. The ends are fixed — they are what makes the
+ * room as wide as it is — and the flanks grow, which is what makes it longer
+ * as the collection does. A museum that gains a gallery gets a longer hall,
+ * not a fatter one.
+ */
+export const endBays=5;
 export function ringPlaces(rooms:GalleryRoom[]){
   const used=rooms.length||1;
   // Eleven is the smallest ring that still reads as a rotunda at this bay
@@ -69,25 +77,44 @@ export function ringPlaces(rooms:GalleryRoom[]){
   // the visitor arrives on. With nine galleries in an eleven-place ring the
   // flight was squeezed to fifty-nine degrees and ran straight through the
   // arrival point — the visit began halfway up it, in mid-air.
-  const places=Math.max(used+4,11);
-  return {used,places,step:2*Math.PI/places};
+  // Each flank holds the galleries that fall to it plus room to spare; the
+  // ends carry the stair and the ceremonial steps, so no gallery is ever
+  // asked to share a flank with a staircase.
+  // Galleries take both flanks and the far end — everything except the end
+  // the stair climbs — so the room only has to lengthen once they outgrow
+  // all of that. Confined to one flank it grew a bay per gallery and turned
+  // into a corridor: a hundred and thirteen metres long at nine galleries,
+  // against the design's half-again-as-long-as-wide.
+  const sides=Math.max(2,Math.ceil((used-endBays)/2)+1);
+  const places=2*endBays+2*sides;
+  return {used,places,sides,ends:endBays,step:2*Math.PI/places};
+}
+/** The hall's outline: two straight flanks closed by two half-round ends. */
+export function hallPlan(rooms:GalleryRoom[]){
+  const {sides,ends}=ringPlaces(rooms);
+  return layout(bayWidth,ends,sides,hall);
 }
 /**
  * The ring the entrances stand on. It opens out as categories are added, so
  * two bays never crowd each other however many museums the visitor keeps —
  * and the floor is that ring plus a short skirt.
  */
+/** Half the hall's width — the radius each half-round end is struck on. */
 export function hallReach(rooms:GalleryRoom[]){
-  const {step}=ringPlaces(rooms);
-  return bayWidth/step;
+  return hallPlan(rooms).half;
 }
 export function hallOf(rooms:GalleryRoom[]){
-  return {...hall,radius:hallReach(rooms)+apron};
+  const p=hallPlan(rooms);
+  return {...hall,...p,radius:p.half+apron};
 }
 export type Hall=ReturnType<typeof hallOf>;
 /** Where a visit begins: on the platform, looking across it at the entrances. */
 export function hallEntry(rooms:GalleryRoom[]):Vec3{
-  const h=hallOf(rooms);return [h.cx,eyeHeight,h.cz+h.radius*.80];
+  // At the near end, on the axis, looking the length of the hall. A drum
+  // had no "away" to look down; this one does, and the whole point of the
+  // shape is that the first view is the long one.
+  const h=hallOf(rooms);
+  return [h.cx,eyeHeight,h.cz-h.straight/2-h.half*.45];
 }
 /**
  * Which way the visitor faces on arrival: across the dais at the middle of the
@@ -96,19 +123,21 @@ export function hallEntry(rooms:GalleryRoom[]):Vec3{
  * place — the arch the cube is seen against should lead somewhere.
  */
 /**
- * Where the opening shot begins: back near the rim and a little higher, so
- * the first frame holds the whole rotunda — the dais, the cube over it and
- * the arcade behind — before the camera comes down the axis to standing
- * height. Same bearing as the standing point, so the move is a straight
- * approach and never a swing.
+ * Where the opening shot begins: further back down the length of the hall and
+ * a little higher, so the first frame holds the whole room — the dais, the
+ * cube over it and the long run of arches either side — before the camera
+ * comes down the axis to standing height.
+ *
+ * A drum could be backed out of by some fraction of its radius. This room has
+ * an axis, so "back" means along it, and the limit is the near end's own wall
+ * rather than any radius: scaled by `hallReach` the camera moved FORWARD,
+ * because the reach of a racetrack is nothing like the distance from its
+ * middle to its end.
  */
 export function hallOverview(rooms:GalleryRoom[]){
   const h=hallOf(rooms), [x,,z]=hallEntry(rooms);
-  const here=Math.max(.001,Math.hypot(x-h.cx,z-h.cz));
-  // Back along the same bearing and higher, but never past the arcade: the
-  // shot has to begin inside the room it is showing.
-  const back=Math.min(hallReach(rooms)-2.4,here+5.2)/here;
-  return {at:[h.cx+(x-h.cx)*back,4.2,h.cz+(z-h.cz)*back] as Vec3,
+  const wall=h.cz-h.straight/2-h.half+1.2;
+  return {at:[x,4.2,Math.max(wall,z-5.2)] as Vec3,
     yaw:hallFacing(rooms), pitch:-.17};
 }
 export function hallFacing(rooms:GalleryRoom[]):number{
@@ -136,6 +165,38 @@ export type Suite=ReturnType<typeof suites>[number];
 // is centred on the far side from the arrival point, and closes into a full
 // ring as categories are added — which is the whole point of the hub: a new
 // museum or exhibition takes a place in the ring, not a place in a floor plan.
+/**
+ * Which bay each thing stands in. The galleries take the middle of one long
+ * flank — the one the visitor faces down the length of the room — built ones
+ * first so a museum does not open looking at NOT YET BUILT. The opposite
+ * flank is glass, and the two ends carry the stair and the steps.
+ */
+export function places(rooms:GalleryRoom[]){
+  const p=hallPlan(rooms), {ends,sides}=ringPlaces(rooms);
+  // Walking the perimeter from the middle of the +x flank: half that flank,
+  // the far end, the whole -x flank, the near end, then the rest of +x.
+  const n=p.bays.length;
+  const firstFar=Math.ceil(sides/2), afterFar=firstFar+ends;
+  const farEnd=[...Array(ends).keys()].map(i=>firstFar+i);
+  const nearEnd=[...Array(ends).keys()].map(i=>afterFar+sides+i);
+  const stairEnd=new Set(nearEnd);
+
+  // Ordered outward from the middle of the far end, which is what the
+  // visitor is looking at when the visit begins, and skipping the end the
+  // stair climbs. Galleries are handed these in order, so the first ones
+  // are the ones straight ahead.
+  const middle=farEnd[Math.floor(ends/2)];
+  const order:number[]=[];
+  for(let k=0;k<n;k++){
+    for(const i of k===0?[middle]:[middle+k,middle-k]){
+      const at=((i%n)+n)%n;
+      if(!stairEnd.has(at)&&!order.includes(at))order.push(at);
+    }
+  }
+  return {plan:p,galleryFlank:order,farEnd,nearEnd,
+    windowFlank:[...Array(n).keys()].filter(i=>!stairEnd.has(i))};
+}
+
 function fan(rooms:GalleryRoom[]){
   const {used:n,step}=ringPlaces(rooms);
   // Built galleries take the middle places of the fan, which are the ones
@@ -160,35 +221,30 @@ function fan(rooms:GalleryRoom[]){
 // little taller than it is wide. The first pass had a 4.8 m opening in an
 // 8.6 m bay — pier and opening the same width, which reads as a wall with
 // windows in it however well the stonework is modelled.
-// The opening takes about three fifths of the bay and the piers the rest,
-// which is the proportion the design's arcade keeps. At 6.4 of 8.6 the
-// piers were slivers: a pointed arch reads wider than a round one of the
-// same span, because it carries its width most of the way up.
-export const portalWidth=5.4, screenHeight=9.4;
-/** The point of the arch, measured from the floor. */
-export const archApex=7.8;
-
+// The opening takes about two thirds of the bay and the piers the rest.
+// A round head carries its width only at the springing, so it can be wider
+// than a point of the same span before the piers start to read as slivers.
+export const portalWidth=6.2, screenHeight=9.4;
 /**
- * The height fittings hang from — the sign over an arch, the vault of the
- * room behind it, the pane a click lands on. The design's arch has no
- * springing line to hang them from, so this is simply where the opening has
- * narrowed to two thirds of its width.
+ * A round head on upright jambs: the arch springs at `portalHeight` and the
+ * half-round over it is as wide as the opening. The design sheet reads as a
+ * two-centred point, and this was built that way for a while — but a round
+ * arch is what this museum is, and that is a decision about the building
+ * rather than about the drawing.
  */
-export const portalHeight=archApex*.56;
+/** Where the arch springs, and what every fitting round it hangs from. */
+export const portalHeight=4.4;
+export const archRise=portalWidth/2;
+export const archApex=portalHeight+archRise;
 
 /**
- * The arch, as the design draws it: two circular arcs struck from centres
- * either side of the axis, so the jambs leave the floor vertical and the two
- * curves meet at a true point. A semicircle on uprights — which is what this
- * was — has a springing line and a round top, and the design has neither.
- *
- * Given the half-width `a` and the apex `h`, each arc is struck from
- * (∓offset, 0) with radius `offset + a`; requiring it to pass through both
- * the foot of the jamb and the apex fixes the offset exactly.
+ * The arch, solved once here and written into dimensions.json so Blender
+ * and the browser cannot disagree about the shape of an opening. One per
+ * opening: the window is wider and taller than a doorway, and its head is
+ * its own半-round, not a scaled copy of the doorway's.
  */
 export function archCurve(half=portalWidth/2,apex=archApex){
-  const offset=(apex*apex-half*half)/(2*half);
-  return {offset,radius:offset+half};
+  return {spring:apex-half,radius:half};
 }
 /** The upper storey: balcony floor to the springing of its vault. */
 export const storeyHeight=5.2;
@@ -219,14 +275,21 @@ export type Screen=ScreenSpec&{id:string;name:string;floor:Floor;open:boolean;bl
  * — five of them covered two fifths of the circumference and the other three
  * fifths were open sky, which is why the room read as haze however it was lit.
  */
+/** One bay of the outline, as a wall the rest of the code can read. */
+function wall(bay:Bay,base:number):ScreenSpec{
+  return {x:bay.x,z:bay.z,base,facing:bay.facing,
+    // A straight flank has no curvature, and its span is its length in
+    // metres rather than an angle. `screen.ts` knows both forms.
+    radius:bay.curve,span:bay.curve?bayWidth/bay.curve:bayWidth,
+    height:screenHeight,thickness:wallThickness};
+}
+
 export function screens(rooms:GalleryRoom[]):Screen[]{
-  const h=hallOf(rooms), reach=hallReach(rooms);
-  return fan(rooms).map(({room,angle,step})=>({
+  const h=hallOf(rooms), {plan,galleryFlank}=places(rooms);
+  return fan(rooms).map(({room},i)=>({
     id:room.id,name:room.name,floor:room.floor,blurb:room.blurb,
     open:!room.placeholder,
-    x:h.cx+Math.sin(angle)*reach, z:h.cz+Math.cos(angle)*reach, base:h.base,
-    facing:angle+Math.PI, radius:reach, span:step,
-    height:screenHeight, thickness:wallThickness,
+    ...wall(plan.bays[galleryFlank[i]],h.base),
   }));
 }
 
@@ -249,15 +312,12 @@ export function fillerKind(index:number,of=1):'window'|'vista'|'alcove'{
   if(index>=of-Math.max(2,Math.round(of*.45)))return 'window';
   return index===1?'vista':'alcove';
 }
+/** Every bay a gallery did not take: the window flank, the ends, and any
+ *  of the gallery flank left over. */
 export function windowBays(rooms:GalleryRoom[]):ScreenSpec[]{
-  const h=hallOf(rooms), reach=hallReach(rooms);
-  const {used:n,places:slots,step}=ringPlaces(rooms);
-  return Array.from({length:slots-n},(_,k)=>{
-    const angle=Math.PI+(n+k-(n-1)/2)*step;
-    return {x:h.cx+Math.sin(angle)*reach, z:h.cz+Math.cos(angle)*reach, base:h.base,
-      facing:angle+Math.PI, radius:reach, span:step,
-      height:screenHeight, thickness:wallThickness};
-  });
+  const h=hallOf(rooms), {plan,galleryFlank}=places(rooms);
+  const taken=new Set(galleryFlank.slice(0,rooms.length||1));
+  return plan.bays.filter(b=>!taken.has(b.index)).map(b=>wall(b,h.base));
 }
 
 // A portal is the doorway in one screen. Walking into it carries the visitor
@@ -483,9 +543,8 @@ export const stairSlope=.49;      // about 26°, read off the design
 export const stairSteepest=.78;
 export const stairWidth=2.5;
 export function hallStair(rooms:GalleryRoom[]){
-  const h=hallOf(rooms), reach=hallReach(rooms);
-  const {used,step}=ringPlaces(rooms);
-  const radius=reach-2.6;         // clear of the balcony's inner edge below
+  const h=hallOf(rooms);
+  const radius=h.half-2.6;        // clear of the balcony's inner edge below
   const rise=screenHeight;
 
   // The flight has to miss two things. The galleries, because it is a solid
@@ -496,20 +555,22 @@ export function hallStair(rooms:GalleryRoom[]){
   //
   // `fan` seats the galleries around the far bearing and the arrival is at
   // zero, so what is left is two arcs, one each side. The flight takes one.
-  const flank=((used-1)/2+.5)*step;      // half the gallery cluster, plus a bay
-  const free=Math.PI-flank-step*.9;      // one side, clear of the arrival bay
-  const want=rise/(stairSlope*radius);
-  const span=Math.min(want,Math.max(free,rise/(stairSteepest*radius)));
-  const from=Math.PI+flank+.06;
-  return {cx:h.cx,cz:h.cz,base:h.base,radius,width:stairWidth,rise,span,from,
+  // Round the near end, which is the one no gallery stands on. Bearings
+  // here are measured from that end's own centre, in the slot convention,
+  // so the half-round runs from a quarter turn through a half to three
+  // quarters; the foot sits at the flank it meets and it climbs away.
+  const span=Math.min(Math.PI*.92,rise/(stairSlope*radius));
+  const from=Math.PI/2+.08;
+  return {cx:h.cx,cz:h.cz-h.straight/2,base:h.base,
+    radius,width:stairWidth,rise,span,from,
     slope:rise/(span*radius),
-    /** Where the balcony it lands on can be walked. */
-    deck:{inner:reach-1.7,outer:reach-.1,top:h.base+rise},
+    /** The balcony it lands on: a band inside the outline, along the walls. */
+    deck:{inset:.1,width:1.6,top:h.base+rise},
     // A flat landing where the flight meets the balcony. Without it the top
     // tread is nine tenths of a metre short of the deck's inner edge, and
     // the visitor has to know to steer outward or they climb to a dead end.
-    landing:{from:Math.PI+flank+.06+span,span:step*.7,
-      inner:radius-stairWidth/2,outer:reach-.1,top:h.base+rise}};
+    landing:{from:Math.PI/2+.08+span,span:.45,
+      inner:radius-stairWidth/2,outer:h.half-.1,top:h.base+rise}};
 }
 
 /** Bearing from the middle of the hall, in the slot convention. */
@@ -521,25 +582,62 @@ const since=(a:number,from:number)=>{
   return t<0?t+2*Math.PI:t;
 };
 
-export function ground(x:number,z:number,plan:Building):number|null{
+/**
+ * Every surface there is at one point on the plan, lowest first.
+ *
+ * There used to be one answer per point, and with the balcony running as a
+ * band just inside the wall that answer was nine metres in front of every
+ * arch — so no gallery could be walked into at all. A floor and the balcony
+ * over it are both real; which one is underfoot depends on where the
+ * visitor's feet are, and that is not a property of the point.
+ */
+export function surfaces(x:number,z:number,plan:Building):number[]{
   const g=plan.galleries.find(r=>contains(r,x,z));
-  if(g)return g.base;
-  const h=plan.hall, reach=Math.hypot(x-h.cx,z-h.cz);
+  if(g)return [g.base];
+  const h=plan.hall;
+  const found:number[]=[];
   const s=plan.stair;
   if(s){
-    // On the flight: its height is read off how far round the arc you are.
-    const along=since(bearing(h,x,z),s.from);
-    if(along<=s.span&&Math.abs(reach-s.radius)<=s.width/2)
-      return s.base+s.rise*(along/s.span);
-    // The landing at its head, which reaches in far enough to catch the
-    // last tread and out far enough to meet the deck.
-    const onto=since(bearing(h,x,z),s.landing.from);
-    if(onto<=s.landing.span&&reach>=s.landing.inner&&reach<=s.landing.outer)
-      return s.landing.top;
-    // And the balcony itself, a ring you can walk right round.
-    if(reach>=s.deck.inner&&reach<=s.deck.outer)return s.deck.top;
+    // The flight is struck on the middle of the half-round END, not on the
+    // middle of the hall — it hugs that end's wall. Measured from the hall's
+    // own centre it was a ring of ramp floating in the middle of a long
+    // room, attached to nothing.
+    const out=Math.hypot(x-s.cx,z-s.cz);
+    const along=since(bearing(s,x,z),s.from);
+    if(along<=s.span&&Math.abs(out-s.radius)<=s.width/2)
+      found.push(s.base+s.rise*(along/s.span));
+    const onto=since(bearing(s,x,z),s.landing.from);
+    if(onto<=s.landing.span&&out>=s.landing.inner&&out<=s.landing.outer)
+      found.push(s.landing.top);
+    // The balcony runs along the flanks, so it is a band measured from the
+    // outline, not a ring measured from a point.
+    if(inside(h,x,z,s.deck.inset)&&!inside(h,x,z,s.deck.inset+s.deck.width))
+      found.push(s.deck.top);
   }
-  return reach<=h.radius-.55?h.base:null;
+  if(inside(h,x,z,.55))found.push(h.base);
+  return found.sort((a,b)=>a-b);
+}
+/**
+ * What is underfoot. `from` is the height the asker's feet are at, and the
+ * answer is the HIGHEST surface they could step up onto from there — which is
+ * how a visitor on the hall floor walks under the balcony and into a gallery
+ * while a visitor on the balcony walks along it.
+ *
+ * Not the nearest: at the foot of the flight the floor and the first tread
+ * are both at nought, and a visitor who takes the nearer of the two takes the
+ * floor every time, so the ramp rises away over their head and they never
+ * climb. Walking onto a ramp means choosing the thing that goes up.
+ *
+ * If nothing is in reach it gives the nearest anyway, so the caller's own
+ * rise limit is what refuses the move rather than this function guessing.
+ */
+export function ground(x:number,z:number,plan:Building,from?:number):number|null{
+  const all=surfaces(x,z,plan);
+  if(!all.length)return null;
+  if(from===undefined)return all[all.length-1];
+  const reachable=all.filter(y=>Math.abs(y-from)<=walkRise);
+  if(reachable.length)return reachable[reachable.length-1];
+  return all.reduce((best,y)=>Math.abs(y-from)<Math.abs(best-from)?y:best);
 }
 /**
  * The walking contract, in one place because the stair depends on all three
@@ -561,7 +659,7 @@ export function walkStep(p:{x:number;y:number;z:number},dx:number,dz:number,plan
     const step=axis==='x'?dx:dz;
     if(!step)continue;
     const x=p.x+(axis==='x'?step:0),z=p.z+(axis==='z'?step:0);
-    const y=ground(x,z,plan);
+    const y=ground(x,z,plan,p.y);
     if(y===null||Math.abs(p.y-y)>walkRise)continue;
     if(plan.obstacles.some(b=>b.top>y+.12&&b.bottom<y+1.8&&x>b.minX-.26&&x<b.maxX+.26&&z>b.minZ-.26&&z<b.maxZ+.26))continue;
     p.x=x;p.y=y;p.z=z;

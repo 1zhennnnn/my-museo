@@ -25,6 +25,18 @@ export interface ArcPoint { x: number; z: number; yaw: number }
  * whole facets — which is what keeps a doorway the width it claims to be.
  */
 export function arcPoints(s: ScreenSpec, count: number, from = 0, to = 1): ArcPoint[] {
+  // A straight flank of the hall is a bay with no curvature. It is not an
+  // arc of a very large radius — that fudge works until something divides
+  // by the radius — so it is walked along its own face instead.
+  if (!s.radius) {
+    const run = s.span;                       // span is the length, in metres
+    const ax = Math.cos(s.facing), az = -Math.sin(s.facing);
+    return Array.from({length: count}, (_, i) => {
+      const u = count === 1 ? .5 : i / (count - 1);
+      const d = (from + (to - from) * u - .5) * run;
+      return {x: s.x + ax * d, z: s.z + az * d, yaw: s.facing};
+    });
+  }
   const cx = s.x + Math.sin(s.facing) * s.radius;
   const cz = s.z + Math.cos(s.facing) * s.radius;
   const mid = Math.atan2(s.x - cx, s.z - cz);
@@ -42,8 +54,18 @@ export function arcPoints(s: ScreenSpec, count: number, from = 0, to = 1): ArcPo
  * needs few boxes, and a fixed twenty-four on each of fourteen bays would
  * cost more than the five huge ones it replaced.
  */
+/**
+ * How long a bay is, in metres along its own face. On a curved bay the span
+ * is an angle and the length is the arc; on a straight one the span IS the
+ * length. Three places were computing `radius * span` and getting zero for
+ * every straight bay, which is how an opening came out nought wide.
+ */
+export function run(s:ScreenSpec){
+  return s.radius?s.radius*s.span:s.span;
+}
+
 export function facets(s:ScreenSpec,every=1.3,from=0,to=1){
-  return Math.max(3,Math.round(s.radius*s.span*Math.abs(to-from)/every));
+  return Math.max(3,Math.round(run(s)*Math.abs(to-from)/every));
 }
 
 /** One box per facet, over the whole arc or one sub-range of it. */
@@ -91,7 +113,7 @@ export function screenFootprints(s: ScreenSpec, steps = 28, from = 0, to = 1): (
  * walk through.
  */
 export function openingHalf(s: ScreenSpec, width: number) {
-  return Math.min(.46, width / s.radius / s.span / 2);
+  return Math.min(.46, width / run(s) / 2);
 }
 
 /**
@@ -101,6 +123,15 @@ export function openingHalf(s: ScreenSpec, width: number) {
  * arc's centre, so its yaw is the sweep angle turned through half a turn.
  */
 export function screenFace(s: ScreenSpec, fraction: number, back = false) {
+  if (!s.radius) {
+    const ax = Math.cos(s.facing), az = -Math.sin(s.facing);
+    const d = (fraction - .5) * s.span, off = (back ? -1 : 1) * (s.thickness / 2 + .02);
+    return {
+      x: s.x + ax * d + Math.sin(s.facing) * off,
+      z: s.z + az * d + Math.cos(s.facing) * off,
+      yaw: back ? s.facing + Math.PI : s.facing,
+    };
+  }
   const cx = s.x + Math.sin(s.facing) * s.radius;
   const cz = s.z + Math.cos(s.facing) * s.radius;
   const mid = Math.atan2(s.x - cx, s.z - cz);
