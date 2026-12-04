@@ -301,6 +301,15 @@ export const balconyWidth=1.75;
  * springing of the vault, in a single light rather than an arcade with a
  * clerestory over it.
  */
+/**
+ * The clerestory light over the balcony. Its head was being cut with the
+ * DOORWAY's construction, because `arch_outline` quietly fell back to it
+ * when no curve was passed: a radius of 3.1 m struck across jambs 2.8 m
+ * apart, springing at 4.4 m in a storey 5.2 m tall. The cutter crossed
+ * itself and took the top off the wall, and the only sign was 48 faces
+ * falling outside the UV tile.
+ */
+export const clerestoryWidth=5.6, clerestoryApex=4.8, clerestorySill=.30;
 export const glazeWidth=6.6;
 export const glazeHeight=screenHeight+storeyHeight;
 export const glazeApex=glazeHeight-1.0;

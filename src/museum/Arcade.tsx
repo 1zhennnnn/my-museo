@@ -17,7 +17,11 @@ import {sharedSurface,sharedTexture} from './surfaces';
 
 // Cooler than the first reference set: this one's plaster is cream with a
 // grey-pink cast, not pink.
-export const stoneColor='#f0e6dc', trimColor='#faf3ea';
+// One step cooler than it was, as the reference's plaster is. #f0e6dc had
+// twenty points more red than blue and went orange under a warm sky, which
+// is what made the room read as sandstone rather than as lime plaster. The
+// luminance is unchanged — this takes the yellow out, not the light.
+export const stoneColor='#ece7e3', trimColor='#f7f3ef';
 /** How much of the baked bounce to add back. */
 // The baked bounce ADDS to the ambient and hemisphere terms rather than
 // replacing them, and only the four arcade modules carry it — the floor, the
