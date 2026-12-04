@@ -34,8 +34,7 @@
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",
-    "next-env.d.ts",
-    ".next-claude/types/**/*.ts"
+    "next-env.d.ts"
   ],
   "exclude": [
     "node_modules"

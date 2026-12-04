@@ -3,6 +3,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {AddToMuseum} from './AddToMuseum';
 import Icon from './Icon';
+import Logo from './Logo';
 import { isFlat, type WorkId } from './collection';
 import { compatible, makeStop, paintingWidth, place, getSlots, withPlacements,
   type Frame, type Layout, type Placement, type SlotId, type Snapshot } from './exhibition';
@@ -95,7 +96,7 @@ export default function Curator({initial}:{initial:Snapshot}) {
     } finally {setSaving(false);}
   }
   return <div className="studio">
-    <header><div className="header-inner"><a className="brand" href="/"><span className="brand-mark"><Icon name="museum" size={24}/></span>My Museo</a>
+    <header><div className="header-inner"><a className="brand" href="/"><span className="brand-mark"><Logo size={24}/></span>My Museo</a>
       <nav aria-label="展覽導覽"><a className="nav-item" href="/">展廳漫遊</a><span className="nav-item selected">布展工作室</span></nav>
     </div></header>
     <main><section className="studio-heading"><div><div className="eyebrow">My Museo · 光與形之間</div><h1>布展工作室</h1></div>

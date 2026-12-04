@@ -6,3 +6,6 @@ out/
 
 .data/
 .next-*/
+.tripo/
+ref/
+.claude/settings.local.json

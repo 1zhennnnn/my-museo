@@ -28,7 +28,10 @@ export type Where='hall'|'gallery';
  * and the stone read.
  */
 const air:Record<Where,Air&{strength:number}>={
-  hall:{sky:'#cfdcf2',horizon:'#f0dcd6',ground:'#e0bfcb',window:'#fff0da',strength:.62},
+  // The hall is roofed, so what is overhead is the warm underside of its own
+  // dome and not the sky. Reflecting a blue sky in a closed room was the last
+  // thing keeping the marble cold.
+  hall:{sky:'#f7e6db',horizon:'#f0dcd6',ground:'#e0bfcb',window:'#fff0da',strength:1.0},
   // A white box reflects a great deal more of its own environment than a
   // marble rotunda does; at the hall's strength it blew out completely once
   // the surfaces became physically based.

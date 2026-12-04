@@ -32,7 +32,7 @@ const up=(v:Square):Vec3=>[v[0],-v[1],v[2]];
 interface Cell {key:string; home:Square; at:Vec3; from:Vec3; work:string|null;
   tiles:(T.Texture|null)[]}
 
-export function ArtCube({works,size=2.5,centre,opening}:{
+export function ArtCube({works,size=3.4,centre,opening}:{
   works:Work[]; size?:number; centre:Vec3;
   /** The shared opening clock; its `cube` runs 0 to 1 as the pieces gather. */
   opening:Opening;
@@ -128,14 +128,19 @@ export function ArtCube({works,size=2.5,centre,opening}:{
           c.from[2]+(c.at[2]-c.from[2])*opening.cube]}>
         {/* A real gap between the cubies, which is what reads as a cube made
             of parts rather than a textured block. */}
-        <boxGeometry args={[step*.94,step*.94,step*.94]}/>
+        {/* A real gap, and the picture inset a little inside the cubie, so
+            the brass shows as an edge round every tile. */}
+        <boxGeometry args={[step*.93,step*.93,step*.93]}/>
         {slots.map((s,i)=>{
           const tile=c.tiles[i];
           return tile
             ? <meshStandardMaterial key={i} attach={`material-${i}`} map={tile}
                 roughness={.52} envMapIntensity={.7}/>
-            : <meshStandardMaterial key={i} attach={`material-${i}`} color="#6d5a58"
-                roughness={.82}/>;
+            // Brass where a cubie has no picture, which is every inward
+            // face and the gaps between them. The design's cube is bound in
+            // gold; a dark interior drew the same grid in black lines.
+            : <meshStandardMaterial key={i} attach={`material-${i}`} color="#c0a063"
+                roughness={.3} metalness={.85} envMapIntensity={1.6}/>;
         })}
       </mesh>)}
       </group>

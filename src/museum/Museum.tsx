@@ -2,6 +2,7 @@
 import dynamic from 'next/dynamic';
 import { useCallback,useEffect,useMemo,useRef,useState } from 'react';
 import Icon from './Icon';
+import Logo from './Logo';
 import { SceneBoundary } from './SceneBoundary';
 import { categories, type Catalog,type WorkId } from './collection';
 import type { BoxSpec } from './room';
@@ -254,7 +255,7 @@ export default function Museum({layout,collection,startInside=false,intro=false}
   return <div className={'app immersive '+(entered?'visiting':'arrival')
     +(work?' in-focus':'')+(inHall?' hall':'')+(live?'':' opening')}>
     <header><div className="header-inner">
-      <div className="brand"><span className="brand-mark"><Icon name="museum" size={26}/></span><span>My Museo</span></div>
+      <div className="brand"><span className="brand-mark"><Logo size={26}/></span><span>My Museo</span></div>
       <nav aria-label="展覽導覽">
         <button className={'nav-item '+(panel!=='catalog'&&!fromCatalog?'selected':'')} onClick={()=>{setPanel(null);setFromCatalog(false);}}><Icon name="cube" size={17}/>展廳漫遊</button>
         <a className="nav-item" href="/add"><Icon name="art" size={17}/>新增作品</a>
@@ -295,7 +296,7 @@ export default function Museum({layout,collection,startInside=false,intro=false}
             onPointerDown={e=>{setEntered(true);e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);pad.current.add(d);}}
             onLostPointerCapture={()=>pad.current.delete(d)} onPointerUp={()=>pad.current.delete(d)} onPointerCancel={()=>pad.current.delete(d)}>{['▲','◀','▼','▶'][i]}</button>)}</div>}
         </>}
-        {atEntrance&&<div className="entry-screen"><Icon name="museum" size={34}/><h2>展廳入口</h2><button className="tour-start" onClick={()=>{setEntered(true);setReset(x=>x+1);setAtEntrance(false);}}>進入展廳</button></div>}
+        {atEntrance&&<div className="entry-screen"><Logo size={34}/><h2>展廳入口</h2><button className="tour-start" onClick={()=>{setEntered(true);setReset(x=>x+1);setAtEntrance(false);}}>進入展廳</button></div>}
         {/* The standing list of galleries: always on screen, never buried in a
             dialog, and derived from the rooms so a new one simply appears. */}
         {/* In a gallery the reference puts the name where it belongs: a

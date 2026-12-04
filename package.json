@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"src/**/*.test.ts\""
+    "test": "node --test \"src/**/*.test.ts\"",
+    "assets": "node tools/blender/dimensions.mjs && /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/bay.py && node tools/blender/placeholders.mjs",
+    "bake": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/blender/bake.py && npm run shrink",
+    "shrink": "node tools/blender/shrink.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^9.1.2",

@@ -10,6 +10,7 @@ import type {Work,Vec3,WorkId} from './collection';
 import {paintingWidth,type Layout,type Placement,type Slot} from './exhibition';
 import {returnPortals,space,type Building,type Portal} from './building';
 import {useRegistry} from './Registry';
+import {ebony,frameGeometry,gilt} from './frame';
 import {ribbon} from './ribbon';
 import {Wisteria} from './Foliage';
 import {sharedSurface,sharedTexture,stoneGrain,type Surface} from './surfaces';
@@ -116,17 +117,12 @@ function Painting({item}:{item:Placement}){
       {/* Gilt, after the reference, where every frame is gold and catches the
           picture light along its mouldings. A dark frame stays dark: it is a
           choice the curator made. */}
-      {item.frame!=='none' && <>
-        <mesh position={[0,0,0]} castShadow receiveShadow>
-          <boxGeometry args={[w+.26,h+.26,.11]}/>
-          <meshStandardMaterial color={dark?'#272824':'#b08b45'}
-            roughness={dark?.8:.34} metalness={dark?.05:.72} envMapIntensity={1.5}/></mesh>
-        <mesh position={[0,0,.04]}>
-          <boxGeometry args={[w+.1,h+.1,.03]}/>
-          <meshStandardMaterial color={dark?'#43443e':'#e2c589'}
-            roughness={dark?.7:.26} metalness={dark?.05:.8} envMapIntensity={1.9}/></mesh>
-      </>}
-      <mesh position={[0,0,.072]}><planeGeometry args={[w,h]}/>
+      {item.frame!=='none' &&
+        <mesh geometry={frameGeometry(w,h)} castShadow receiveShadow>
+          <meshStandardMaterial {...(dark?ebony:gilt)}/></mesh>}
+      {/* Inside the frame's rebate, not stuck on the front of it: the
+          moulding laps over the edge of the canvas. */}
+      <mesh position={[0,0,.008]}><planeGeometry args={[w,h]}/>
         <meshBasicMaterial map={texture} toneMapped={false}/></mesh>
     </group>
     <Plaque position={[w/2+.4,-h/2+.1,.015]} workId={item.work}/>

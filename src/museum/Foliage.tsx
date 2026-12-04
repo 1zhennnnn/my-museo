@@ -100,7 +100,97 @@ export function Wisteria({at,width=4.4,drop=3.4,strands=18,seed=11,
   </group>;
 }
 
-// A figurative sculpture — the reference's Venus — is not here. Everything in
+/**
+ * A jar of blossom, which is what the design puts on the floor of the hall
+ * beside its arches — tall cream stoneware with bare branches rising out of
+ * it, the only living thing inside the room.
+ *
+ * Built the same way as the wisteria: the branches are a handful of thin
+ * boxes and every flower is one instance, so the whole thing is three draw
+ * calls however many blossoms it carries.
+ */
+export function BlossomJar({at,height=2.9,seed=3,
+  tone=['#f6cdd8','#fadfe6','#efb9ca','#fdeef2']}:{
+  at:Vec3; height?:number; seed?:number; tone?:string[];
+}){
+  const {twigs,buds}=useMemo(()=>{
+    const roll=dice(seed);
+    const twigs:{at:Vec3;len:number;tilt:number;turn:number}[]=[];
+    const buds:Bud[]=[];
+    const jar=.95;                     // where the branches leave the jar
+    for(let i=0;i<11;i++){
+      const turn=i/11*Math.PI*2+roll()*.6;
+      const tilt=.18+roll()*.42;
+      const len=(height-jar)*(.55+roll()*.45);
+      twigs.push({at:[0,jar,0],len,tilt,turn});
+      // Blossom along the upper two thirds of each branch.
+      const count=Math.round(len*26);
+      for(let k=0;k<count;k++){
+        const t=.3+.7*(k/Math.max(1,count-1));
+        const r=Math.sin(tilt)*len*t, y=jar+Math.cos(tilt)*len*t;
+        buds.push({
+          x:Math.sin(turn)*r+(roll()-.5)*.3,
+          y:y+(roll()-.5)*.18,
+          z:Math.cos(turn)*r+(roll()-.5)*.3,
+          s:.026+roll()*.022,
+          c:new T.Color(tone[Math.floor(roll()*tone.length)]),
+        });
+      }
+    }
+    return {twigs,buds};
+  },[height,seed,tone]);
+
+  const flower=useRef<T.InstancedMesh>(null);
+  useEffect(()=>{
+    const mesh=flower.current; if(!mesh)return;
+    const pose=new T.Object3D();
+    buds.forEach((b,i)=>{
+      pose.position.set(b.x,b.y,b.z);
+      pose.rotation.set(i*.9,i*.7,0);
+      pose.scale.setScalar(b.s);
+      pose.updateMatrix();
+      mesh.setMatrixAt(i,pose.matrix);
+      mesh.setColorAt(i,b.c);
+    });
+    mesh.instanceMatrix.needsUpdate=true;
+    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+  },[buds]);
+
+  return <group position={at}>
+    {/* The jar: a swelling shoulder and a narrow mouth, turned as a lathe,
+        which is the one shape a lathe is honestly good for. */}
+    <mesh castShadow receiveShadow>
+      <latheGeometry args={[[
+        // Foot, shoulder, a neck drawn well in, and a lip that turns back
+        // down inside. The first jar was as wide at the mouth as at the
+        // waist, which reads as a bucket.
+        new T.Vector2(.001,0),new T.Vector2(.19,0),new T.Vector2(.23,.035),
+        new T.Vector2(.30,.13),new T.Vector2(.375,.33),new T.Vector2(.395,.50),
+        new T.Vector2(.355,.72),new T.Vector2(.282,.92),new T.Vector2(.236,1.06),
+        new T.Vector2(.232,1.12),new T.Vector2(.252,1.16),new T.Vector2(.228,1.165),
+        new T.Vector2(.212,1.11),new T.Vector2(.001,1.07),
+      ],36]}/>
+      <meshStandardMaterial color="#f5ece0" roughness={.5} metalness={.04}
+        envMapIntensity={1.6}/>
+    </mesh>
+    {twigs.map((t,i)=>
+      <mesh key={i} castShadow
+        position={[Math.sin(t.turn)*Math.sin(t.tilt)*t.len/2,
+                   t.at[1]+Math.cos(t.tilt)*t.len/2,
+                   Math.cos(t.turn)*Math.sin(t.tilt)*t.len/2]}
+        rotation={[Math.cos(t.turn)*t.tilt,0,-Math.sin(t.turn)*t.tilt]}>
+        <cylinderGeometry args={[.012,.022,t.len,5]}/>
+        <meshStandardMaterial color="#6b5750" roughness={.9}/>
+      </mesh>)}
+    <instancedMesh ref={flower} args={[undefined,undefined,buds.length]}
+      castShadow raycast={()=>null}>
+      <sphereGeometry args={[1,6,4]}/>
+      <meshStandardMaterial roughness={.84} envMapIntensity={.7}/>
+    </instancedMesh>
+  </group>;
+}
+
+// A figurative sculpture — the design's Venus — is not here. Everything in
 // this museum is generated, and a lathe is rotationally symmetric: the torso
 // tried from one read as a bowling pin, which is worse than the abstract
 // piece already standing on the plinth. It wants a model file.

@@ -5,7 +5,7 @@ import * as T from 'three';
 import {Architecture,type Where} from './Architecture';
 import {eyeHeight,studioSpawn} from './room';
 import type {Layout, SlotId, Stop} from './exhibition';
-import {destinations,museumPlan,portals,space,walkStep,hallEntry,hallFacing,hallOverview,type Building} from './building';
+import {destinations,museumPlan,portals,space,walkSlice,walkSpeed,walkStep,hallEntry,hallFacing,hallOverview,type Building} from './building';
 import {getSlots} from './exhibition';
 import {Registry} from './Registry';
 import {Bloom,BrightnessContrast,EffectComposer,HueSaturation,SSAO,Vignette} from '@react-three/postprocessing';
@@ -243,7 +243,7 @@ function Navigator(props:Controls & {plan:Building;opening:Opening}){
   },[props.approach,props.layout.rooms,rig,camera,props]);
   useFrame((_,delta)=>{
     if(gl.xr.isPresenting)return;
-    const dt=Math.min(delta,.05), {paused,station,pad}=current.current;
+    const dt=Math.min(delta,walkSlice), {paused,station,pad}=current.current;
     const open=current.current.opening;
     if(!open.live){
       if((current.current.skip??0)!==skipped.current){
@@ -303,7 +303,7 @@ function Navigator(props:Controls & {plan:Building;opening:Opening}){
       const held=new Set(pad.current);
       keys.current.forEach(code=>held.add(keyMap[code]));
       const turn=Number(held.has('left'))-Number(held.has('right'));
-      const stride=(Number(held.has('forward'))-Number(held.has('back')))*2.65*dt;
+      const stride=(Number(held.has('forward'))-Number(held.has('back')))*walkSpeed*dt;
       rig.rotation.y+=turn*1.55*dt;
       if(stride){
         walkStep(rig.position,-Math.sin(rig.rotation.y)*stride,-Math.cos(rig.rotation.y)*stride,current.current.plan);
@@ -348,7 +348,17 @@ export default function Viewer(props:Controls){
   // a second one would restart the shot on any re-render.
   const opening=useMemo(()=>newOpening(props.intro===true),[props.intro]);
   return <Canvas shadows dpr={[1,1.65]} camera={{fov:56,near:.055,far:112}} gl={{antialias:true,alpha:false}}
-    onCreated={({gl})=>{gl.toneMappingExposure=.68;}}
+    onCreated={({gl,scene,camera})=>{
+      gl.toneMappingExposure=.72;
+      // A handle on the renderer while developing, so the cost of a change to
+      // the scene can be read off rather than guessed at. Stripped from a
+      // production build, where nothing should be hanging off window.
+      // A handle on the renderer, the scene and the camera while developing,
+      // so "is that thing actually in shot?" can be answered by arithmetic
+      // instead of by squinting at a five-minute software render.
+      if(process.env.NODE_ENV!=='production')
+        (window as unknown as {museo?:unknown}).museo={gl,scene,camera};
+    }}
     fallback={<div className="fallback">此瀏覽器無法開啟 WebGL。可從「展品目錄」查看本展作品。</div>}>
     <Suspense fallback={null}><Registry.Provider value={registry}>
       <Architecture layout={props.layout} plan={plan} where={where} opening={opening} editing={Boolean(props.onSlot)}/>
@@ -369,9 +379,16 @@ export default function Viewer(props:Controls){
           <HueSaturation hue={0} saturation={.07}/>
         </EffectComposer>
       : <EffectComposer key="hall" enableNormalPass multisampling={4}>
+          {/* The hall is one closed room of pale stone, so contact shadow is
+              most of what tells an arch from a painting of an arch. */}
           <SSAO blendFunction={BlendFunction.MULTIPLY} samples={16} rings={4}
-            radius={.24} intensity={2.4} luminanceInfluence={.7} bias={.035}/>
-          <Bloom mipmapBlur intensity={.2} luminanceThreshold={.9} luminanceSmoothing={.3} radius={.6}/>
+            radius={.26} intensity={2.9} luminanceInfluence={.7} bias={.035}/>
+          <Bloom mipmapBlur intensity={.22} luminanceThreshold={.88} luminanceSmoothing={.3} radius={.65}/>
+          {/* The grade. The design's renders are not neutral: the shadows go
+              pink, the highlights go warm, and nothing in them is grey. Lit
+              straight, the same room comes out beige. */}
+          <BrightnessContrast brightness={.004} contrast={.19}/>
+          <HueSaturation hue={0} saturation={.17}/>
           <Vignette offset={.38} darkness={.3} eskil={false} blendFunction={BlendFunction.NORMAL}/>
         </EffectComposer>}
   </Canvas>;

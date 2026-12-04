@@ -4,12 +4,14 @@
 // and then hands over — the opening shot inside it is what a visitor sees
 // first, and it holds a complete composition from its own first frame.
 import dynamic from 'next/dynamic';
+import Logo from './Logo';
 import type { Catalog } from './collection';
 import type { Layout } from './exhibition';
 
 const Museum = dynamic(()=>import('./Museum'),{
   ssr:false,
-  loading:()=><div className="doorway"><span className="doorway-mark">MUSEO</span>
+  loading:()=><div className="doorway"><Logo size={58}/>
+    <span className="doorway-mark">MUSEO</span>
     <span className="doorway-note">正在開啟幻境大廳…</span></div>,
 });
 
