@@ -26,7 +26,17 @@ import type {Opening} from './intro';
 /** What an entrance tells the visitor before they walk through it. */
 export interface Entry {count:number; cover?:string}
 
-const skyRadius=(hall:Hall)=>hall.radius+30;
+/** How far beyond the arch the land sits, and how big a piece of it. */
+export const vistaDepth=34, vistaPlate:[number,number]=[44,30];
+/**
+ * The sky has to be outside everything, including the land seen through the
+ * way out. It was `hall.radius + 30`, and on a racetrack `radius` is the
+ * half-WIDTH: 44 m, while the land plate stands 56 m from the middle of the
+ * room. The brightest thing in the building was behind the sky dome, which
+ * is why the long view ended on a grey rectangle.
+ */
+const skyRadius=(hall:Hall)=>
+  Math.hypot(hall.straight/2+hall.half+vistaDepth,vistaPlate[0]/2)+12;
 
 // The tint of the room glimpsed through one arch. Taken off the bay's place in
 // the ring rather than written down per gallery, so a category added in the
@@ -311,8 +321,8 @@ function Vista({bay}:{bay:ScreenSpec}){
     })}
     {/* The land, well back and unlit: it is the brightest thing in the room
         and everything in the arch is read against it. */}
-    <mesh position={out(34)} rotation={[0,bay.facing,0]} raycast={()=>null}>
-      <planeGeometry args={[44,30]}/>
+    <mesh position={out(vistaDepth)} rotation={[0,bay.facing,0]} raycast={()=>null}>
+      <planeGeometry args={vistaPlate}/>
       <meshBasicMaterial map={far}/></mesh>
     <pointLight position={[bay.x-nx*2.2,bay.base+portalHeight*.8,bay.z-nz*2.2]}
       intensity={26} distance={20} decay={1.6} color="#fff0dd"/>
