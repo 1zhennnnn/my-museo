@@ -10,3 +10,10 @@ out/
 ref/
 .claude/settings.local.json
 tools/blender/__pycache__/
+
+# Secrets: the Claude API key lives here and must never be committed.
+.env
+.env*.local
+
+# Public-domain artwork photos for trying batch upload (downloaded, not part of the app)
+test-images/

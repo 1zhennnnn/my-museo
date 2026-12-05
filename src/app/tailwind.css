@@ -1,0 +1,58 @@
+/* TAILWIND + QUILL, FOR THE REGISTRY COMPONENTS.
+ *
+ * Every page is moving to Quill (quill-theme.css), installed through the shadcn
+ * registry. The site was written in plain CSS (style.css, pages.css) and the 3D
+ * scene's overlays depend on it, so until each page has moved both live together:
+ *
+ *  - No preflight. Tailwind's reset would restyle every heading, list, input and
+ *    image the existing pages still style by hand.
+ *  - Utilities are imported unlayered. style.css resets `button{background:none;
+ *    border:0}` unlayered; a layered `bg-primary` would always lose to it.
+ *    Unlayered, a class beats an element selector on specificity.
+ *  - Quill's four names that style.css also uses are renamed (see the head of
+ *    quill-theme.css), so neither palette repaints the other.
+ */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css";
+/* shadcn's own variants (data-open, data-horizontal…) and keyframes, which the
+   Base UI primitives are written against. Variants and keyframes only: no
+   element styles, no fonts. */
+@import "shadcn/tailwind.css";
+@source "../";
+
+/* Preflight, but only where Quill is: on a registry component (they all carry
+   data-slot) and inside a page root marked .quill. The components assume it —
+   lists without markers, links without underlines, paragraphs without margins,
+   borders that are solid once given a width. Outside those roots the old pages
+   and the 3D overlays keep the browser defaults they were written against.
+   :where() keeps every rule at zero specificity, and it sits in the base layer,
+   so any utility, and any unlayered rule, still wins. */
+@layer base{
+  :where(.quill,.quill *,[data-slot],[data-slot] *),
+  :where(.quill,.quill *,[data-slot],[data-slot] *)::before,
+  :where(.quill,.quill *,[data-slot],[data-slot] *)::after{box-sizing:border-box;margin:0;padding:0;border:0 solid var(--border)}
+  :where(.quill,[data-slot]) :where(h1,h2,h3,h4,h5,h6),:where(h1,h2,h3,h4,h5,h6)[data-slot]{font-size:inherit;font-weight:inherit}
+  :where(.quill,[data-slot]) :where(ol,ul,menu),:where(ol,ul,menu)[data-slot]{list-style:none}
+  :where(.quill,[data-slot]) :where(a),:where(a)[data-slot]{color:inherit;text-decoration:inherit}
+  :where(.quill,[data-slot]) :where(img,svg,video,canvas),:where(img,svg)[data-slot]{display:block;vertical-align:middle}
+  :where(.quill,[data-slot]) :where(img,video){max-width:100%;height:auto}
+  :where(.quill,[data-slot]) :where(button,input,select,optgroup,textarea),:where(button,input,select,textarea)[data-slot]{font:inherit;letter-spacing:inherit;color:inherit;background-color:transparent;border-radius:0;opacity:1}
+  :where(.quill,[data-slot]) :where(textarea),:where(textarea)[data-slot]{resize:vertical}
+  :where(.quill,[data-slot]) ::placeholder{opacity:1;color:color-mix(in oklab,currentcolor 50%,transparent)}
+  :where(.quill,[data-slot]) :where([hidden]:not([hidden="until-found"])){display:none!important}
+}
+
+/* The museum's own faces, for the parts Quill does not decide: the wordmark is
+   set in Brand (the owner's choice), Chinese display text in the Han face. */
+:root{
+  /* style.css's body stack, named so Quill's --font-sans can point at it. */
+  --museo-sans:-apple-system,BlinkMacSystemFont,var(--han),"PingFang TC","Microsoft JhengHei",sans-serif;
+}
+@theme inline{
+  --font-brand:var(--brand);
+}
+
+/* Last, as Quill's wiring rule says: the last definition wins. */
+@import "./quill-theme.css";
+/* Then the owner's colours over Quill's: see museo-palette.css. */
+@import "./museo-palette.css";

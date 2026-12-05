@@ -10,6 +10,16 @@ export interface Work {
   /** When and where they saw it, as they entered it. Free text, not a date. */
   visited?: string;
   place?: string;
+  /**
+   * The introduction was drafted by the AI, even if the visitor has edited it
+   * since. This is what the "AI 輔助" mark on the detail panel reports — it
+   * used to be shown on every work whether or not anything had helped.
+   */
+  aiIntro?: boolean;
+  /** The art movement or school (印象派、浮世繪…), so the catalog can group by it. */
+  movement?: string;
+  /** 「關於作者」: drafted by the AI, kept only when the visitor saved it. */
+  artistBio?: string;
 }
 
 /** Works with no museum sit here rather than being hidden. */

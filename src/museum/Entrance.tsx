@@ -11,7 +11,7 @@ import type { Layout } from './exhibition';
 const Museum = dynamic(()=>import('./Museum'),{
   ssr:false,
   loading:()=><div className="doorway"><Logo size={58}/>
-    <span className="doorway-mark">MUSEO</span>
+    <span className="doorway-mark">My Museo</span>
     <span className="doorway-note">正在開啟幻境大廳…</span></div>,
 });
 

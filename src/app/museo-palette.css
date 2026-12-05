@@ -1,0 +1,34 @@
+/* THE MUSEUM'S OWN COLOURS, NOT QUILL'S.
+ *
+ * Quill came with warm khaki paper and a terracotta accent. The owner's site is
+ * pink — blush paper, plum ink, a lilac highlight — and, like the fonts, that is
+ * theirs and stays. Quill derives every role (background, card, muted, accent,
+ * ring…) from a handful of base values, so those base values are set here to
+ * the colours the pages already used, and every component follows. Where each
+ * one comes from is noted beside it. Quill keeps its components, spacing and
+ * radii; the AI sparkle keeps its own gradient.
+ *
+ * Imported after quill-theme.css, and on [data-accent] as well as :root so it
+ * also outranks Quill's accent blocks.
+ */
+:root,[data-accent]{
+  --q-paper:#f8ecee;              /* .add-page ground */
+  --paper-warm:#fffaf7;           /* .add-card, the cards on that ground */
+  --paper-deep:#f7eef1;           /* .add-drop, the quiet wells */
+  --q-ink:#4a3038;                /* the plum ink of every page and the hall header */
+  --ink-soft:#5c3b45;             /* the hall's control text */
+  --ink-muted:#7d6069;            /* labels and supporting text */
+  --q-line:#4a303826;             /* field borders */
+  --line-soft:#4a30381f;          /* hairlines */
+  --line-control:#4a303840;       /* the edge of a field */
+  --q-accent:#ddcdee;             /* .add-here, the lit place in the nav */
+  --accent-foreground:#4b3a66;    /* its text */
+  --accent-pigment:#8e6cc0;       /* .add-steps, the current step */
+  --accent-pigment-text:#6b4f9a;  /* .ai-rewrite, accent text on paper */
+}
+
+/* The ground the pages stand on: the blush and lilac wash the upload page had. */
+.museo-page{background:
+  radial-gradient(60% 50% at 18% 12%,#f7dce6a6,#f7dce600 70%),
+  radial-gradient(54% 46% at 84% 20%,#e5dcf5b0,#e5dcf500 72%),
+  linear-gradient(176deg,#f8ecee,#f3e3e6 52%,#efdade) fixed}

@@ -3,7 +3,20 @@ import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {AddToMuseum} from './AddToMuseum';
 import Icon from './Icon';
-import Logo from './Logo';
+import {Button} from '@/components/ui/button';
+import {Icon as QIcon} from '@/components/ui/icon';
+import {Card,CardContent,CardDescription,CardHeader,CardTitle,CardAction} from '@/components/ui/card';
+import {Item,ItemActions,ItemContent,ItemDescription,ItemGroup,ItemMedia,ItemTitle} from '@/components/ui/item';
+import {Field,FieldDescription,FieldGroup,FieldLabel} from '@/components/ui/field';
+import {NativeSelect,NativeSelectOption} from '@/components/ui/native-select';
+import {Slider} from '@/components/ui/slider';
+import {Checkbox} from '@/components/ui/checkbox';
+import {Textarea} from '@/components/ui/textarea';
+import {ToggleGroup,ToggleGroupItem} from '@/components/ui/toggle-group';
+import {Alert,AlertAction,AlertDescription} from '@/components/ui/alert';
+import {Breadcrumb,BreadcrumbItem,BreadcrumbLink,BreadcrumbList,BreadcrumbPage,BreadcrumbSeparator} from '@/components/ui/breadcrumb';
+import SiteHeader from './SiteHeader';
+import WorkEditor from './WorkEditor';
 import { isFlat, type WorkId } from './collection';
 import { compatible, makeStop, paintingWidth, place, getSlots, withPlacements,
   type Frame, type Layout, type Placement, type SlotId, type Snapshot } from './exhibition';
@@ -19,7 +32,7 @@ export default function Curator({initial}:{initial:Snapshot}) {
   const [saved,setSaved] = useState(initial);
   const [draft,setDraft] = useState(initial.layout);
   const [collection,setCollection]=useState(initial.collection);
-  const slots=useMemo(()=>getSlots(draft.rooms),[draft.rooms]);
+  const slots=useMemo(()=>getSlots(draft.rooms,draft.placements),[draft.rooms,draft.placements]);
   const slotIds=Object.keys(slots);
   const [selected,setSelected] = useState<WorkId>('seurat');
   const [focus,setFocus] = useState(false);
@@ -95,64 +108,154 @@ export default function Curator({initial}:{initial:Snapshot}) {
       setMessage(error instanceof Error?error.message:'連線失敗，請再試一次。');
     } finally {setSaving(false);}
   }
-  return <div className="studio">
-    <header><div className="header-inner"><a className="brand" href="/"><span className="brand-mark"><Logo size={24}/></span>My Museo</a>
-      <nav aria-label="展覽導覽"><a className="nav-item" href="/">展廳漫遊</a><span className="nav-item selected">布展工作室</span></nav>
-    </div></header>
-    <main><section className="studio-heading"><div><div className="eyebrow">My Museo · 光與形之間</div><h1>布展工作室</h1></div>
-      <div className="studio-actions"><span>{dirty?'有未儲存的變更':'已儲存'}</span><button className="tour-start" onClick={save} disabled={!dirty||saving||conflict}>{saving?'儲存中…':'儲存配置'}</button><a className="outline" href="/">參觀展廳</a></div></section>
-    <AddToMuseum rooms={draft.rooms} collection={collection} onWork={work=>{
-      setCollection(all=>({...all,[work.id]:work}));setSelected(work.id);setFocus(false);setMessage('作品已加入收藏庫，請選擇展位。');
-    }} onRoom={room=>{
-      change({...draft,rooms:[...draft.rooms,room]});setMessage(room.floor+'F「'+room.name+'」已加入草稿，可以開始布展。');
-    }}/>
-    <div className="studio-message" role="status">{message}{conflict&&<button className="text-link" onClick={()=>location.reload()}>重新載入最新版</button>}</div>
-    <div className="workspace">
-      <aside className="library"><h2>收藏庫</h2><p>選擇作品，再指定展位。</p>
-        {Object.values(collection).map(w=>{
-          const placement=draft.placements.find(p=>p.work===w.id);
-          return <button className="library-work" key={w.id} aria-pressed={selected===w.id} onClick={()=>{setSelected(w.id);if(!conflict)setMessage('');}}>
-            {w.image?<img src={w.image} alt=""/>:<span className="sculpture-icon"><Icon name="cube"/></span>}
-            <span><strong>{w.title}</strong><small>{placement?slots[placement.slot].name:'未展出'}</small></span>
-          </button>;
-        })}
-        <div className="tour-list"><h2>導覽順序</h2>
-          {draft.tour.length===0&&<p>選取已展出作品，勾選「列入導覽」。</p>}
-          <ol>{draft.tour.map((stop,i)=><li key={stop.work}><span>{collection[stop.work].title}</span><div>
-            <button aria-label={'提前'+collection[stop.work].title} disabled={i===0} onClick={()=>moveStop(i,-1)}>↑</button>
-            <button aria-label={'延後'+collection[stop.work].title} disabled={i===draft.tour.length-1} onClick={()=>moveStop(i,1)}>↓</button></div></li>)}</ol>
+  // Built from Quill: page-header (breadcrumb, title, actions), three cards
+  // (collection · preview · settings), item rows for the works and the tour,
+  // a toggle-group for the rooms, and field / native-select / slider /
+  // checkbox for a placement. Quill marks the one selected item with `ring`.
+  return <div className="quill museo-page min-h-screen text-foreground">
+    <SiteHeader current="curate"/>
+    <main className="mx-auto flex w-[min(1570px,95%)] flex-col gap-6 py-8">
+      <div className="flex flex-col gap-3">
+        <Breadcrumb><BreadcrumbList>
+          <BreadcrumbItem><BreadcrumbLink href="/">My Museo</BreadcrumbLink></BreadcrumbItem>
+          <BreadcrumbSeparator/>
+          <BreadcrumbItem><BreadcrumbPage>布展工作室</BreadcrumbPage></BreadcrumbItem>
+        </BreadcrumbList></Breadcrumb>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex flex-col gap-1">
+            <h1 className="fraunces-text m-0 font-heading text-3xl">布展工作室</h1>
+            <p className="m-0 text-sm text-muted-foreground">挑選作品、指定展位、排好導覽順序；儲存後，展廳就照這份配置開放。</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted-foreground" role="status">{dirty?'有未儲存的變更':'已儲存'}</span>
+            <AddToMuseum rooms={draft.rooms} collection={collection} onRoom={room=>{
+              const updated=[...draft.rooms,room];
+              change({...draft,rooms:updated});visit(destinations(updated).find(d=>d.id===room.id)!);setMessage('「'+room.name+'」已加入草稿，可以開始布展。');
+            }}/>
+            <Button variant="outline" render={<a href="/"/>} nativeButton={false}><QIcon name="visibility"/>參觀展廳</Button>
+            <Button onClick={save} disabled={!dirty||saving||conflict}><QIcon name="save"/>{saving?'儲存中…':'儲存配置'}</Button>
+          </div>
         </div>
-      </aside>
-      <section className="studio-preview"><div className="preview-heading"><h2>展間預覽</h2>
-        <button className="text-link" disabled={!item} onClick={()=>setFocus(!focus)}>{focus?'返回全景':'近看所選展品'}</button></div>
-        <div className="preview-rooms">{rooms.map(room=>
-          <button key={room.id} aria-pressed={here===room.id} disabled={room.ready===false}
-            title={room.ready===false?'這個分類還沒有建成展間':room.blurb} onClick={()=>visit(room)}>
-            {room.name}{room.ready===false&&<small> · 尚未建置</small>}</button>)}
-        </div>
-        <div className="preview-canvas"><SceneBoundary onError={()=>setSceneError(true)}><Viewer collection={collection} layout={draft} onSlot={assign} station={cameraStop.current} paused={false} reset={0}
-          pad={pad} jump={jump} onPose={ignore} onWork={ignore} onReady={()=>setReady(true)}/></SceneBoundary>
-          {(!ready||sceneError)&&<div className="scene-loading">{sceneError?'3D 預覽無法載入，仍可使用展位選單。':'正在開啟 3D 展廳…'}</div>}
-        </div><p className="preview-tip">先選展間，再點牆上的「＋」或用右側選單指定展位。上下鍵行走，左右鍵轉向，拖曳環視。</p>
-      </section>
-      <aside className="inspector"><h2>展品設定</h2><h3>{work.title}</h3>{work.original&&<a className="text-link" href={work.original} target="_blank" rel="noreferrer">查看收藏原圖</a>}
-        <label>展位<select value={item?.slot??''} onChange={e=>assign(e.target.value as SlotId)}>
-          <option value="" disabled>選擇展位</option>{slotIds.filter(id=>compatible(selected,id,collection,slots)).map(id=>{
-            const occupant=draft.placements.find(p=>p.slot===id && p.work!==selected);
-            return <option key={id} value={id} disabled={!!occupant}>{slots[id].name}{occupant?'（已使用）':''}</option>;
-          })}</select></label>
-        {item?<><label>展示尺寸 <output>{Math.round(item.scale*100)}%</output>
-          <input type="range" min="50" max="150" step="1" value={Math.round(item.scale*100)} onChange={e=>update({scale:Number(e.target.value)/100})}/></label>
-          <small>{isPainting?`寬 ${paintingWidth(item,work).toFixed(2)} × 高 ${(paintingWidth(item,work)/work.aspect!).toFixed(2)} 公尺`:'顯示尺寸為示意'}</small>
-          <label>{isPainting?'畫面傾角':'雕塑朝向'} <output>{item.angle}°</output>
-            <input type="range" min={isPainting?-12:-180} max={isPainting?12:180} step="1" value={item.angle} onChange={e=>update({angle:Number(e.target.value)})}/></label>
-          {isPainting&&<label>畫框<select value={item.frame} onChange={e=>update({frame:e.target.value as Frame})}>
-            {Object.entries(frames).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>}
-          <label>本展說明<textarea rows={3} maxLength={1000} value={item.note} placeholder="寫下這件作品在本展的看點" onChange={e=>update({note:e.target.value})}/></label>
-          <label className="check"><input type="checkbox" checked={draft.tour.some(s=>s.work===selected)} onChange={e=>change({...draft,tour:e.target.checked?[...draft.tour,makeStop(item,slots)]:draft.tour.filter(s=>s.work!==selected)})}/>列入導覽</label>
-          <button className="remove" onClick={()=>{change(withPlacements(draft,draft.placements.filter(p=>p.work!==selected)));setFocus(false);}}>從展廳撤下</button>
-        </>:<p>指定展位後，即可調整展示設定。</p>}
-      </aside>
-    </div></main>
+      </div>
+
+      {(message||conflict)&&<Alert variant={conflict?'destructive':'default'} role="status">
+        <QIcon name={conflict?'warning':'info'}/>
+        <AlertDescription>{message}</AlertDescription>
+        {conflict&&<AlertAction><Button size="sm" variant="outline" onClick={()=>location.reload()}>重新載入最新版</Button></AlertAction>}
+      </Alert>}
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(250px,320px)_1fr_minmax(280px,360px)]">
+        <Card className="lg:max-h-[calc(100vh-11rem)] lg:overflow-y-auto">
+          <CardHeader><CardTitle>收藏庫</CardTitle><CardDescription>選擇作品，再指定展位。</CardDescription></CardHeader>
+          <CardContent className="flex flex-col gap-6">
+            <ItemGroup>
+              {Object.values(collection).map(w=>{
+                const placement=draft.placements.find(p=>p.work===w.id);
+                return <Item key={w.id} size="sm" variant={selected===w.id?'outline':'default'}
+                  render={<button type="button" aria-pressed={selected===w.id}/>}
+                  className={'cursor-pointer text-left hover:bg-muted '+(selected===w.id?'border-ring bg-muted/50':'')}
+                  onClick={()=>{setSelected(w.id);if(!conflict)setMessage('');}}>
+                  <ItemMedia variant="image">
+                    {w.image?<img src={w.image} alt=""/>:<span className="grid size-full place-items-center bg-muted text-muted-foreground"><Icon name="cube"/></span>}
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle className="line-clamp-1">{w.title}</ItemTitle>
+                    <ItemDescription className="line-clamp-1">{placement?slots[placement.slot].name:'未展出'}</ItemDescription>
+                  </ItemContent>
+                </Item>;
+              })}
+            </ItemGroup>
+            <div className="flex flex-col gap-2">
+              <h3 className="m-0 font-heading text-base">導覽順序</h3>
+              {draft.tour.length===0&&<p className="m-0 text-sm text-muted-foreground">選取已展出作品，勾選「列入導覽」。</p>}
+              <ItemGroup>{draft.tour.map((stop,i)=><Item key={stop.work} size="xs" variant="muted">
+                <ItemMedia className="font-heading tabular-nums text-muted-foreground">{i+1}</ItemMedia>
+                <ItemContent><ItemTitle className="line-clamp-1">{collection[stop.work].title}</ItemTitle></ItemContent>
+                <ItemActions>
+                  <Button size="icon-xs" variant="ghost" aria-label={'提前'+collection[stop.work].title} disabled={i===0} onClick={()=>moveStop(i,-1)}><QIcon name="arrow_upward"/></Button>
+                  <Button size="icon-xs" variant="ghost" aria-label={'延後'+collection[stop.work].title} disabled={i===draft.tour.length-1} onClick={()=>moveStop(i,1)}><QIcon name="arrow_downward"/></Button>
+                </ItemActions>
+              </Item>)}</ItemGroup>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="min-w-0 max-lg:order-first">
+          <CardHeader>
+            <CardTitle>展間預覽</CardTitle>
+            <CardDescription>先選展間，再點牆上的「＋」或用右側選單指定展位。上下鍵行走，左右鍵轉向，拖曳環視。</CardDescription>
+            <CardAction><Button variant="ghost" size="sm" disabled={!item} onClick={()=>setFocus(!focus)}>
+              <QIcon name={focus?'arrow_back':'search'}/>{focus?'返回全景':'近看所選展品'}</Button></CardAction>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <ToggleGroup variant="outline" size="sm" className="flex-wrap" value={here?[here]:[]}
+              onValueChange={v=>{const room=rooms.find(r=>r.id===v[0]);if(room)visit(room);}}>
+              {rooms.map(room=><ToggleGroupItem key={room.id} value={room.id} disabled={room.ready===false}
+                title={room.ready===false?'這個分類還沒有建成展間':room.blurb}>
+                {room.name}{room.ready===false&&<span className="text-muted-foreground"> · 尚未建置</span>}</ToggleGroupItem>)}
+            </ToggleGroup>
+            <div className="relative aspect-[16/10] overflow-hidden rounded-lg border border-border bg-muted">
+              {rooms.length>0?<SceneBoundary onError={()=>setSceneError(true)}><Viewer collection={collection} layout={draft} onSlot={assign} station={cameraStop.current} paused={false} reset={0}
+                pad={pad} jump={jump} onPose={ignore} onWork={ignore} onReady={()=>setReady(true)}/></SceneBoundary>:<div className="grid h-full place-items-center text-muted-foreground">從「增設展廳」挑選第一個空間模板。</div>}
+              {rooms.length>0&&(!ready||sceneError)&&<div className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">{sceneError?'3D 預覽無法載入，仍可使用展位選單。':'正在開啟 3D 展廳…'}</div>}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:max-h-[calc(100vh-11rem)] lg:overflow-y-auto">
+          <CardHeader>
+            <CardDescription>展品設定</CardDescription>
+            <CardTitle className="font-heading text-xl">{work.title}</CardTitle>
+            {work.original&&<CardAction><Button variant="link" size="sm" render={<a href={work.original} target="_blank" rel="noreferrer"/>} nativeButton={false}>收藏原圖<QIcon name="open_in_new"/></Button></CardAction>}
+          </CardHeader>
+          <CardContent className="flex flex-col gap-6">
+            <WorkEditor work={work} onSaved={next=>{setCollection(all=>({...all,[next.id]:next}));setMessage('「'+next.title+'」的資料已更新。');}}/>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="placement-slot">展位</FieldLabel>
+                <NativeSelect id="placement-slot" className="w-full" value={item?.slot??''} onChange={e=>assign(e.target.value as SlotId)}>
+                  <NativeSelectOption value="" disabled>選擇展位</NativeSelectOption>
+                  {slotIds.filter(id=>compatible(selected,id,collection,slots)).map(id=>{
+                    const occupant=draft.placements.find(p=>p.slot===id && p.work!==selected);
+                    return <NativeSelectOption key={id} value={id} disabled={!!occupant}>{slots[id].name}{occupant?'（已使用）':''}</NativeSelectOption>;
+                  })}
+                </NativeSelect>
+                {!item&&<FieldDescription>指定展位後，即可調整展示設定。</FieldDescription>}
+              </Field>
+              {item&&<>
+                <Field>
+                  <div className="flex items-center justify-between"><FieldLabel>展示尺寸</FieldLabel><output className="text-sm tabular-nums text-muted-foreground">{Math.round(item.scale*100)}%</output></div>
+                  <Slider min={50} max={150} step={1} value={[Math.round(item.scale*100)]} aria-label="展示尺寸"
+                    onValueChange={v=>update({scale:(Array.isArray(v)?v[0]:v)/100})}/>
+                  <FieldDescription>{isPainting?`寬 ${paintingWidth(item,work,slots[item.slot].template).toFixed(2)} × 高 ${(paintingWidth(item,work,slots[item.slot].template)/work.aspect!).toFixed(2)} 公尺`:'顯示尺寸為示意'}</FieldDescription>
+                </Field>
+                <Field>
+                  <div className="flex items-center justify-between"><FieldLabel>{isPainting?'畫面傾角':'雕塑朝向'}</FieldLabel><output className="text-sm tabular-nums text-muted-foreground">{item.angle}°</output></div>
+                  <Slider min={isPainting?-12:-180} max={isPainting?12:180} step={1} value={[item.angle]} aria-label={isPainting?'畫面傾角':'雕塑朝向'}
+                    onValueChange={v=>update({angle:Array.isArray(v)?v[0]:v})}/>
+                </Field>
+                {isPainting&&<Field>
+                  <FieldLabel htmlFor="placement-frame">畫框</FieldLabel>
+                  <NativeSelect id="placement-frame" className="w-full" value={item.frame} onChange={e=>update({frame:e.target.value as Frame})}>
+                    {Object.entries(frames).map(([key,label])=><NativeSelectOption key={key} value={key}>{label}</NativeSelectOption>)}
+                  </NativeSelect>
+                </Field>}
+                <Field>
+                  <FieldLabel htmlFor="placement-note">本展說明</FieldLabel>
+                  <Textarea id="placement-note" rows={3} maxLength={1000} value={item.note} placeholder="寫下這件作品在本展的看點" onChange={e=>update({note:e.target.value})}/>
+                </Field>
+                <Field orientation="horizontal">
+                  <Checkbox id="placement-tour" checked={draft.tour.some(s=>s.work===selected)}
+                    onCheckedChange={checked=>change({...draft,tour:checked?[...draft.tour,makeStop(item,slots)]:draft.tour.filter(s=>s.work!==selected)})}/>
+                  <FieldLabel htmlFor="placement-tour" className="font-normal">列入導覽</FieldLabel>
+                </Field>
+                <Button variant="destructive" className="self-start" onClick={()=>{change(withPlacements(draft,draft.placements.filter(p=>p.work!==selected)));setFocus(false);}}>
+                  <QIcon name="remove"/>從展廳撤下</Button>
+              </>}
+            </FieldGroup>
+          </CardContent>
+        </Card>
+      </div>
+    </main>
   </div>;
 }

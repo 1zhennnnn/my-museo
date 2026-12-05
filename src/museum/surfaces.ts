@@ -155,7 +155,7 @@ export function surface({draw,height,size=512,repeat=[1,1],relief=1,gloss=[.3,.6
  * — but coloured as this museum actually is: warm sky overhead, a band of
  * daylight at window height, and the floor's own colour bouncing up.
  */
-export interface Air {sky:string; horizon:string; ground:string; window:string}
+export interface Air {sky:string; horizon:string; ground:string; window:string; windowIntensity?:number}
 export function museumEnvironment(air:Air):T.Scene{
   const scene=new T.Scene();
   const lit=(color:string)=>new T.MeshBasicMaterial({color,side:T.BackSide});
@@ -179,6 +179,7 @@ export function museumEnvironment(air:Air):T.Scene{
   // gives a polished surface its long bright streaks.
   const pane=new T.PlaneGeometry(3.4,3.6);
   const bright=new T.MeshBasicMaterial({color:air.window});
+  bright.color.multiplyScalar(air.windowIntensity ?? 1);
   for(let i=0;i<4;i++){
     const w=new T.Mesh(pane,bright);
     const a=i*Math.PI/2+Math.PI/4;

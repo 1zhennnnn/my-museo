@@ -14,6 +14,9 @@ const shapes={
   art:<><rect x="3" y="4" width="18" height="16" rx="1"/><path d="m4 17 5-6 4 4 3-4 4 5"/><circle cx="15.5" cy="8.5" r="1"/></>,
   walk:<><circle cx="14" cy="4" r="2"/><path d="m8 21 3-6 3 2 1 4m-9-9 3-4 4-1 2 4 4 2m-8 2 2-8"/></>,
   pin:<><path d="M18.5 10c0 4-6.5 10-6.5 10s-6.5-6-6.5-10a6.5 6.5 0 1 1 13 0Z"/><circle cx="12" cy="10" r="2"/></>,
+  spark:<><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><path d="m18.5 15 .7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8Z"/></>,
+  upload:<><path d="M12 15V4m-4.5 4.5L12 4l4.5 4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></>,
+  check:<path d="m5 12.5 4.5 4.5L19 7"/>,
   key:<><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M6 13h1m3 2h6"/></>,
 };
 export default function Icon({name,size=20,style}:{name:keyof typeof shapes;size?:number;style?:CSSProperties}){

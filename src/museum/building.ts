@@ -1,3 +1,4 @@
+import {galleryDesign,type GalleryTemplate} from './galleryDesign.ts';
 import {footprint,eyeHeight,type Bounds,type BoxSpec} from './room.ts';
 import {arcReach,benchSection} from './sweep.ts';
 import {inside,layout,type Bay} from './plan.ts';
@@ -8,24 +9,13 @@ export type Floor = 1|2;
 // A gallery presents one museum, or one exhibition within it — the division
 // the visitor collected by. `name` is what the signage shows.
 export interface GalleryRoom {
-  id:string; name:string; floor:Floor; museum?:string; exhibition?:string;
+  id:string; name:string; floor:Floor; template?:GalleryTemplate; museum?:string; exhibition?:string;
   /** Shown at the hall but not yet built, and so not enterable. */
   placeholder?:boolean;
   /** One line beside the entrance. */
   blurb?:string;
 }
-// One built gallery holding the real demonstration collection, plus two
-// entrances that are openly marked as not yet built. The names below are
-// examples of how a visitor might divide their own collection — they do not
-// claim that such a collection exists here.
-export const openingRooms:GalleryRoom[]=[
-  {id:'paintings',name:'芝加哥藝術博物館',museum:'芝加哥藝術博物館',floor:1,
-   blurb:'示範收藏 · 公共領域畫作'},
-  {id:'impressionists',name:'印象派收藏',exhibition:'印象派收藏',floor:1,
-   placeholder:true,blurb:'示範分類 · 尚未建置'},
-  {id:'sculpture',name:'我的雕塑展',exhibition:'我的雕塑展',floor:1,
-   placeholder:true,blurb:'示範分類 · 尚未建置'},
-];
+export const openingRooms:GalleryRoom[]=[];
 
 // THE HALL. A rotunda of pale marble: a ring of arches standing on a polished
 // floor, one bay for every museum or exhibition. The floor's edge is the edge
@@ -150,7 +140,7 @@ export function hallEntry(rooms:GalleryRoom[]):Vec3{
   // out they are nearly eight metres clear of it and the same flight reads
   // as a staircase: an arc rising away across the end of the room.
   const h=hallOf(rooms);
-  return [h.cx,eyeHeight,h.cz-h.straight/2-h.half*.25];
+  return [h.cx+h.half*.185,eyeHeight,h.cz-h.straight/2-h.half*.47];
 }
 /**
  * Which way the visitor faces on arrival: across the dais at the middle of the
@@ -173,8 +163,8 @@ export function hallEntry(rooms:GalleryRoom[]):Vec3{
 export function hallOverview(rooms:GalleryRoom[]){
   const h=hallOf(rooms), [x,,z]=hallEntry(rooms);
   const wall=h.cz-h.straight/2-h.half+1.2;
-  return {at:[x,4.2,Math.max(wall,z-5.2)] as Vec3,
-    yaw:hallFacing(rooms), pitch:-.17};
+  return {at:[x,1.06,Math.max(wall,z-1.65)] as Vec3,
+    yaw:hallFacing(rooms), pitch:.065};
 }
 export function hallFacing(rooms:GalleryRoom[]):number{
   const h=hallOf(rooms), [x,,z]=hallEntry(rooms);
@@ -190,9 +180,10 @@ export const space={width:26,depth:20,height:7.4,gap:120};
 export function suites(rooms:GalleryRoom[]){
   return rooms.map((room,index)=>{
     const originX=space.gap*(index+2), originZ=space.gap*(index%3);
-    return {...room,base:0,
-      minX:originX,maxX:originX+space.width,
-      minZ:originZ,maxZ:originZ+space.depth};
+    const design=galleryDesign(room.template);
+    return {...room,design,base:0,
+      minX:originX,maxX:originX+design.width,
+      minZ:originZ,maxZ:originZ+design.depth};
   });
 }
 export type Suite=ReturnType<typeof suites>[number];
@@ -533,7 +524,7 @@ export function returnPortals(rooms:GalleryRoom[]):Portal[]{
   return suites(rooms).map(g=>({
     id:g.id,name:'返回幻境大廳',floor:1,base:g.base,open:true,
     x:g.maxX-.22, z:(g.minZ+g.maxZ)/2, yaw:-Math.PI/2,
-    width:4.2, height:4.4,
+    width:1.45, height:2.57,
   }));
 }
 
@@ -549,7 +540,7 @@ export function destinations(rooms:GalleryRoom[]):Destination[]{
   // they carry ready:false and cannot be travelled to.
   const rows:Destination[]=suites(rooms).map(g=>({
     id:g.id,name:g.name,floor:g.floor,blurb:g.blurb,ready:!g.placeholder,
-    at:[g.maxX-6,g.base,(g.minZ+g.maxZ)/2] as Vec3,yaw:Math.PI/2,
+    at:[g.maxX-2.65,g.base,(g.minZ+g.maxZ)/2+.68] as Vec3,yaw:Math.PI/2,
   }));
   return [hub,...rows];
 }
@@ -569,110 +560,19 @@ export function hallReturn(rooms:GalleryRoom[],id:string):Destination{
     yaw:inward+Math.PI};
 }
 
-/**
- * WHAT STANDS ON THE FLOOR, and where.
- *
- * Furniture is composed, not derived. Galleries are data — how many there are
- * decides how many arches there are — but a sculpture is scenery, and scenery
- * is placed by eye. The reference's hall is deliberately asymmetric: a figure
- * close to the camera on the left, cropped by the frame; a second piece much
- * further back on the right; a bench in the middle distance. An earlier
- * version put one plinth between every pair of arches, which produced a ring
- * of identical objects at identical distances — tidy, and completely flat.
- *
- * So these are laid out in the frame of the arrival view: `ahead` is toward
- * the middle of the room, `aside` is to the visitor's right.
- */
-function arrivalFrame(rooms:GalleryRoom[]){
-  const h=hallOf(rooms), [ex,,ez]=hallEntry(rooms);
-  const dx=h.cx-ex, dz=h.cz-ez, span=Math.max(.001,Math.hypot(dx,dz));
-  const ahead={x:dx/span,z:dz/span};
-  // Right-hand perpendicular, in the same handedness as the slot normals.
-  const aside={x:-ahead.z,z:ahead.x};
-  /**
-   * Nothing stands on the dais. Rather than hand-tune a distance that breaks
-   * the next time the rotunda changes size — which it did, twice, and the
-   * plan's own test caught both — a spot that lands too near the middle is
-   * pushed straight out until it clears. The bearing barely moves; the
-   * constraint is guaranteed.
-   */
-  const clear=(x:number,z:number,bulk:number)=>{
-    const dx=x-h.cx, dz=z-h.cz, out=Math.hypot(dx,dz);
-    const least=daisRadius+bulk+.4;
-    if(out>=least||out<1e-6)return {x,z};
-    const push=least/out;
-    return {x:h.cx+dx*push,z:h.cz+dz*push};
-  };
-  // How far the room goes in each of the two directions this frame uses.
-  // A drum had one reach and these were the same number, so every piece of
-  // furniture was placed as a fraction of it. In a room two thirds as wide
-  // as it is long that scaled "forward" by the half-WIDTH, and the whole
-  // arrangement huddled into the first quarter of the hall with twenty
-  // metres of bare floor behind it.
-  const lengthwise=h.straight/2+h.half, across=h.half;
-  return {h,ex,ez,ahead,aside,clear,lengthwise,across,
-    /** `forward` and `side` are fractions of the room, not metres. */
-    at:(forward:number,side:number,bulk=0)=>clear(
-      ex+ahead.x*forward*lengthwise+aside.x*side*across,
-      ez+ahead.z*forward*lengthwise+aside.z*side*across,bulk)};
-}
-
+/** Movable furnishings are placed clear of the entrance axis and the circular dais. */
 export function hallPlinths(rooms:GalleryRoom[]){
-  const {h,at}=arrivalFrame(rooms);
-  // Near-left and cropped; mid-right; then one far down the hall. Fractions
-  // of the room, so the arrangement survives it changing size.
-  //
-  // The third one used to sit two metres beyond the second. In a drum that
-  // was the back of the room; here it left the last twenty metres empty and
-  // the long view — the whole point of this shape — ended on bare floor.
-  // It stands near the far end now, and measures the length by being small.
-  const places:[number,number,number,number][]=[
-    [.30,-.22,1.46,.70],   // forward, aside, height, radius — near left, cropped
-    [.78, .52,1.02,.56],   // mid right, clear of the bench in front of it
-    [1.24,-.26,1.18,.60],  // far down the hall, left of the axis
-  ];
-  return places.map(([forward,side,height,radius],i)=>{
-    const spot=at(forward,side,radius);
-    return {id:'plinth-'+i,x:spot.x,z:spot.z,base:h.base,radius,height,
-      turn:Math.atan2(h.cx-spot.x,h.cz-spot.z)+(i-1)*.4};
-  });
+  const h=hallOf(rooms);
+  return [[.62,-.14,1.46,.55],[-.60,.46,1.14,.43]].map(([side,along,height,radius],i)=>({
+    id:'plinth-'+i,x:h.cx+side*h.half,z:h.cz+along*h.straight,base:h.base,radius,height,turn:i*1.9,
+  }));
 }
 export type Plinth=ReturnType<typeof hallPlinths>[number];
-
-/**
- * The curved bench. One piece of furniture, off to the right of the arrival
- * view as it is in the reference, far enough from the dais to leave the walk
- * to the arches clear. Listed here so the block you bump into is the one you
- * can see.
- */
-/** The bench's own geometry, shared with the thing that draws it. */
-export const benchRadius=2.4, benchSpan=2.2;
+export const benchRadius=2.65, benchSpan=2.2;
 export function hallBench(rooms:GalleryRoom[]){
-  const reach2=arcReach(benchRadius,benchSpan,benchSection);
-  const {h,at}=arrivalFrame(rooms);
-  // Middle distance on the right, inside the frame. Placed by a fixed bearing
-  // from the hall's centre it sat at 58° off the view axis — well outside a
-  // 40° frame edge — which is why it was never once in shot.
-  // Beyond the dais, not beside it. Nearer in, a two-metre arc of bench
-  // overlaps the disc the cube hangs over — which it did, and which the
-  // plan's own test caught the moment the rotunda was made smaller.
-  // Middle distance on the right, where the design crops it with the frame
-  // edge — not eighty per cent of the way across the room, which put a
-  // four-metre bench twelve metres off and the size of a shoe.
-  // 4.7 m from where the visit begins and 34° off its axis. The frame's
-  // edge is 40.4°, and at 39° the bench was technically in shot and
-  // effectively invisible — a thing at the very edge of a wide lens is a
-  // sliver. Pushing it further out does not help: the dais clearance
-  // holds it at a fixed radius from the middle, so what moves it in or out
-  // of shot is its bearing, not its distance.
-  const spot=at(.42,.22,reach2.inner);
-  // `turn` is the yaw of the bench's own frame, and the seat is swept along
-  // an arc centred on it: so pointing the frame away from the middle of the
-  // hall turns the bench's concave side back toward it, which is the way a
-  // bench set out near the arcade faces. It used to carry an extra 2.3 rad
-  // tuned by eye against a torus whose arc began at its local zero.
-  return {x:spot.x,z:spot.z,base:h.base,radius:benchRadius,span:benchSpan,
-    turn:Math.atan2(spot.x-h.cx,spot.z-h.cz),seat:.44,width:1.05,...reach2};
+  const h=hallOf(rooms),x=h.cx-.70*h.half,z=h.cz-.17*h.straight;
+  return {x,z,base:h.base,radius:benchRadius,span:benchSpan,
+    turn:Math.atan2(x-h.cx,z-h.cz),seat:.65,width:1.12,...arcReach(benchRadius,benchSpan,benchSection)};
 }
 export type Bench=ReturnType<typeof hallBench>;
 
@@ -695,11 +595,11 @@ export interface Obstacle extends Bounds {
   bottom:number; top:number;
   cx?:number; cz?:number; radius?:number;
 }
-export function museumPlan(rooms:GalleryRoom[]){
+export function museumPlan(rooms:GalleryRoom[], displayedStands: ReadonlySet<string> = new Set()){
   const hall=hallOf(rooms), galleries=suites(rooms).filter(g=>!g.placeholder);
   const walls:BoxSpec[]=[];
   for(const g of galleries){
-    const top=g.base+space.height, gap=returnPortals(rooms).find(p=>p.id===g.id)!;
+    const top=g.base+g.design.height, gap=returnPortals(rooms).find(p=>p.id===g.id)!;
     walls.push(
       wallZ(g.minZ,g.minX,g.maxX,g.base,top),
       wallZ(g.maxZ,g.minX,g.maxX,g.base,top),
@@ -710,7 +610,15 @@ export function museumPlan(rooms:GalleryRoom[]){
   }
   // The plinth stands where the stand slot puts the sculpture, so the block you
   // bump into is the block you can see.
-  const pedestals=galleries.map(g=>box(g.minX+space.width*.5,g.base+.465,(g.minZ+g.maxZ)/2,1.48,.93,1.48));
+  const pedestals=galleries.flatMap(g=>{
+    const cx=(g.minX+g.maxX)/2,cz=(g.minZ+g.maxZ)/2;
+    const solids=g.design.fixtures.map(f=>box(cx+f.x,g.base+f.h/2,cz+f.z,f.w,f.h,f.d));
+    if(displayedStands.has(g.id)&&g.design.model!=='oval'){
+      const [x,z]=g.design.stand;
+      solids.push(box(cx+x,g.base+.465,cz+z,1.48,.93,1.48));
+    }
+    return solids;
+  });
   // A screen collides over the arc it is drawn over, and the doorway is left
   // out of both. The header above the doorway is above a standing head, so it
   // never enters the walk test.
@@ -841,7 +749,16 @@ const since=(a:number,from:number)=>{
  */
 export function surfaces(x:number,z:number,plan:Building):number[]{
   const g=plan.galleries.find(r=>contains(r,x,z));
-  if(g)return [g.base];
+  if(g){
+    if(g.design.model==='oval'){
+      const cx=(g.minX+g.maxX)/2,cz=(g.minZ+g.maxZ)/2;
+      const angle=Math.atan2((z-cz)/(g.design.depth/2),(x-cx)/(g.design.width/2));
+      const inset=Math.abs(angle)<.40 ? .24 : .85;
+      const radial=((x-cx)/(g.design.width/2-inset))**2+((z-cz)/(g.design.depth/2-inset))**2;
+      if(radial>1)return [];
+    }
+    return [g.base];
+  }
   const h=plan.hall;
   const found:number[]=[];
   const s=plan.stair;
@@ -894,7 +811,7 @@ export function ground(x:number,z:number,plan:Building,from?:number):number|null
  * two files these numbers could drift apart and the staircase would quietly
  * become a wall.
  */
-export const walkSpeed=2.65;
+export const walkSpeed=3.7;
 /** The longest frame the walk will honour, so a hitch is not a leap. */
 export const walkSlice=.05;
 /** The tallest step the walk will take in one go. */

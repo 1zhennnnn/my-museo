@@ -5,11 +5,10 @@ import * as T from 'three';
 import {Architecture,type Where} from './Architecture';
 import {eyeHeight,studioSpawn} from './room';
 import type {Layout, SlotId, Stop} from './exhibition';
-import {destinations,museumPlan,portals,space,walkSlice,walkSpeed,walkStep,hallEntry,hallFacing,hallOverview,type Building} from './building';
+import {contains,museumPlan,space,walkSlice,walkSpeed,walkStep,type Building} from './building';
+import {destinations,portals,hallEntry,hallOverview} from './petalHall';
 import {getSlots} from './exhibition';
 import {Registry} from './Registry';
-import {Bloom,BrightnessContrast,EffectComposer,HueSaturation,SSAO,Vignette} from '@react-three/postprocessing';
-import {BlendFunction} from 'postprocessing';
 import type {Catalog,Vec3,WorkId} from './collection';
 import {advance,easeBoth,finish,newOpening,type Opening} from './intro';
 
@@ -23,6 +22,7 @@ interface Controls {
   onWork:(id:WorkId)=>void; onPose:(pose:Pose)=>void; onReady:()=>void;
   /** Tapping a doorway goes through it, so a visit needs no walking at all. */
   onPortal?:(id:string)=>void;
+  onPostcard?:()=>void;
   /** Play the opening shot. False once it has run, or for a curation session. */
   intro?:boolean;
   /** Rises when the visitor asks to skip the opening. */
@@ -64,7 +64,7 @@ function Navigator(props:Controls & {plan:Building;opening:Opening}){
     const h=current.current.plan.hall;
     const hall=Math.hypot(to.x-h.cx,to.z-h.cz)<space.gap;
     drift.current={t:0,
-      span:hall?2.5:1.15, back:hall?6:2.2, lift:hall?2.5:.55,
+      span:hall?1.3:1.15, back:hall?.6:2.2, lift:hall?.26:.55,
       turn:hall?.17:.05, dip:hall?-.2:-.05, to};
   },[camera,rig]);
   // Placing the rig somewhere along the move, where 0 is the start of it and 1
@@ -84,8 +84,8 @@ function Navigator(props:Controls & {plan:Building;opening:Opening}){
   // on every frame.
   const start=useMemo(()=>{
     if(!props.onSlot){
-      const at=hallEntry(props.layout.rooms);
-      return {at:[at[0],0,at[2]] as Vec3,yaw:hallFacing(props.layout.rooms)};
+      const at=hallEntry;
+      return {at:[at[0],0,at[2]] as Vec3,yaw:0};
     }
     const room=destinations(props.layout.rooms).find(d=>d.id!=='hall'&&d.ready!==false);
     return room?{at:room.at,yaw:room.yaw}:{at:[studioSpawn[0],0,studioSpawn[2]] as Vec3,yaw:0};
@@ -179,8 +179,14 @@ function Navigator(props:Controls & {plan:Building;opening:Opening}){
       if(!tap||current.current.paused)return;
       const r=el.getBoundingClientRect();
       ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
-      let obj:T.Object3D|null=ray.intersectObjects(scene.children,true)[0]?.object??null;
+      const hit=ray.intersectObjects(scene.children,true)[0];
+      if(hit?.object instanceof T.Mesh && Array.isArray(hit.object.material)&&hit.face){
+        const work=hit.object.material[hit.face.materialIndex]?.userData.work;
+        if(work){current.current.onWork(work);return;}
+      }
+      let obj:T.Object3D|null=hit?.object??null;
       while(obj){
+        if(obj.userData.postcard && current.current.onPostcard){current.current.onPostcard();break;}
         if(obj.userData.portal && current.current.onPortal){current.current.onPortal(obj.userData.portal);break;}
         if(obj.userData.slot && current.current.onSlot){current.current.onSlot(obj.userData.slot);break;}
         if(obj.userData.work){current.current.onWork(obj.userData.work);break;}
@@ -211,9 +217,9 @@ function Navigator(props:Controls & {plan:Building;opening:Opening}){
   // standing height. It runs whatever else is happening, because until it
   // finishes nothing else can happen.
   const shot=useMemo(()=>{
-    const from=hallOverview(props.layout.rooms);
-    const at=hallEntry(props.layout.rooms);
-    return {from, to:{at:[at[0],0,at[2]] as Vec3,yaw:hallFacing(props.layout.rooms),pitch:.018}};
+    const from={at:hallOverview,yaw:0,pitch:.08};
+    const at=hallEntry;
+    return {from, to:{at:[at[0],0,at[2]] as Vec3,yaw:0,pitch:.090}};
   },[props.layout.rooms]);
   const shotRef=useRef(shot); shotRef.current=shot;
   const skipped=useRef(props.skip??0);
@@ -306,7 +312,9 @@ function Navigator(props:Controls & {plan:Building;opening:Opening}){
       const stride=(Number(held.has('forward'))-Number(held.has('back')))*walkSpeed*dt;
       rig.rotation.y+=turn*1.55*dt;
       if(stride){
-        walkStep(rig.position,-Math.sin(rig.rotation.y)*stride,-Math.cos(rig.rotation.y)*stride,current.current.plan);
+        const dx=-Math.sin(rig.rotation.y)*stride,dz=-Math.cos(rig.rotation.y)*stride;
+        if(scene.userData.atriumWalk)scene.userData.atriumWalk.move(rig.position,dx,dz);
+        else walkStep(rig.position,dx,dz,current.current.plan);
       }
     }
     elapsed.current+=dt;
@@ -328,22 +336,21 @@ function Navigator(props:Controls & {plan:Building;opening:Opening}){
 // changes when a portal moves the rig — which happens behind the curtain.
 function Locale({plan,onChange}:{plan:Building;onChange:(w:Where)=>void}){
   const here=useMemo(()=>new T.Vector3(),[]);
-  const last=useRef<Where|null>(null);
+  const last=useRef<Where|undefined>(undefined);
   useFrame(({camera})=>{
     camera.getWorldPosition(here);
-    const h=plan.hall;
-    const now:Where=Math.hypot(here.x-h.cx,here.z-h.cz)<space.gap?'hall':'gallery';
+    const now=plan.galleries.find(g=>contains(g,here.x,here.z))?.id??null;
     if(last.current!==now){last.current=now;onChange(now);}
   });
   return null;
 }
 
 export default function Viewer(props:Controls){
-  const plan=useMemo(()=>museumPlan(props.layout.rooms),[props.layout.rooms]);
-  const registry=useMemo(()=>({slots:getSlots(props.layout.rooms),collection:props.collection}),[props.layout.rooms,props.collection]);
+  const plan=useMemo(()=>museumPlan(props.layout.rooms,new Set(props.layout.rooms.filter(r=>props.onSlot||props.layout.placements.some(p=>p.slot===r.id+'-stand')).map(r=>r.id))),[props.layout,props.onSlot]);
+  const registry=useMemo(()=>({slots:getSlots(props.layout.rooms,props.layout.placements),collection:props.collection}),[props.layout.rooms,props.layout.placements,props.collection]);
   // The curation studio opens inside a gallery; a visit opens in the hall.
   // Starting from the right one avoids building the wrong world for a frame.
-  const [where,setWhere]=useState<Where>(props.onSlot?'gallery':'hall');
+  const [where,setWhere]=useState<Where>(props.onSlot?(plan.galleries[0]?.id??null):null);
   // One clock for the opening, shared by the camera and the cube. Built once:
   // a second one would restart the shot on any re-render.
   const opening=useMemo(()=>newOpening(props.intro===true),[props.intro]);
@@ -365,31 +372,5 @@ export default function Viewer(props:Controls){
       <Navigator {...props} plan={plan} opening={opening}/>
       <Locale plan={plan} onChange={setWhere}/>
     </Registry.Provider></Suspense>
-    {/* Both worlds want ambient occlusion in place of the baked lighting a
-        building generated from the visitor's own data cannot have — but at
-        very different strengths. A white box is flat and bright and wants the
-        creases found for it; a marble rotunda is already full of arches and
-        wants only enough to seat them, plus a soft bloom off the stone.
-        Keyed, so the composer is rebuilt rather than reconfigured. */}
-    {where==='gallery'
-      ? <EffectComposer key="gallery" enableNormalPass multisampling={4}>
-          <SSAO blendFunction={BlendFunction.MULTIPLY} samples={16} rings={4}
-            radius={.18} intensity={2.2} luminanceInfluence={.65} bias={.035}/>
-          <BrightnessContrast brightness={.02} contrast={.08}/>
-          <HueSaturation hue={0} saturation={.07}/>
-        </EffectComposer>
-      : <EffectComposer key="hall" enableNormalPass multisampling={4}>
-          {/* The hall is one closed room of pale stone, so contact shadow is
-              most of what tells an arch from a painting of an arch. */}
-          <SSAO blendFunction={BlendFunction.MULTIPLY} samples={16} rings={4}
-            radius={.26} intensity={2.9} luminanceInfluence={.7} bias={.035}/>
-          <Bloom mipmapBlur intensity={.22} luminanceThreshold={.88} luminanceSmoothing={.3} radius={.65}/>
-          {/* The grade. The design's renders are not neutral: the shadows go
-              pink, the highlights go warm, and nothing in them is grey. Lit
-              straight, the same room comes out beige. */}
-          <BrightnessContrast brightness={.004} contrast={.19}/>
-          <HueSaturation hue={0} saturation={.17}/>
-          <Vignette offset={.38} darkness={.3} eskil={false} blendFunction={BlendFunction.NORMAL}/>
-        </EffectComposer>}
   </Canvas>;
 }

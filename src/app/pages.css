@@ -1,0 +1,16 @@
+/* PAGES. The web side of the museum — the header, uploading, the studio, the
+   catalogue and the detail panel — is built from Quill components (see
+   tailwind.css and quill-theme.css) and styled by their classes. What is left
+   here is only what the components cannot know: how they sit over the 3D
+   scene, whose styles live in style.css. */
+
+/* ---- The one header (SiteHeader.tsx, Quill navbar) ---------------------- */
+/* Over the 3D scene the bar has no paper of its own: its ink is the scene's.
+   White over the dark arrival, Quill ink over the hall's warm light. */
+.immersive .museo-nav{color:#fff}
+.app.hall .museo-nav{color:var(--q-ink)}
+
+/* The hall's sheets open with the dialog itself focused (React's autoFocus is
+   not an attribute showModal can see); its focus ring is a box around the whole
+   panel that says nothing. Focus moves on to the controls with Tab as usual. */
+.immersive dialog:focus-visible{outline:none}

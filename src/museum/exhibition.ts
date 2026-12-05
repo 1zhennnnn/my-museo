@@ -1,11 +1,14 @@
+import { galleryDesign,isGalleryTemplate,type GalleryTemplate } from './galleryDesign.ts';
+import {balconySlots} from './petalHall.ts';
 import { collection, isFlat, worksIn, type Catalog, type Vec3, type WorkId } from './collection.ts';
-import {balconyStand,balconyWalls,contains,openingRooms,space,suites,type GalleryRoom} from './building.ts';
+import {balconyStand,contains,openingRooms,suites,type GalleryRoom} from './building.ts';
 
 export type SlotId = string;
 export type Frame = 'wood' | 'dark' | 'none';
 export interface Slot {
   name: string;
   kind: 'wall' | 'plinth';
+  template?:GalleryTemplate;
   center: Vec3;
   yaw: number;
   viewpoint: Vec3;
@@ -13,7 +16,7 @@ export interface Slot {
 // Every slot in the museum belongs to a gallery, and every gallery is derived
 // from the room data — so a category added in the studio arrives with its own
 // walls to hang on and nothing has to be registered by hand.
-export function getSlots(rooms:GalleryRoom[]):Record<string,Slot>{
+export function getSlots(rooms:GalleryRoom[],placements:readonly {slot:string}[]=[]):Record<string,Slot>{
   const slots:Record<string,Slot>={};
   const wall=(id:string,name:string,x:number,y:number,z:number,yaw:number)=>{
     slots[id]={name,kind:'wall',center:[x,y+1.85,z],yaw,viewpoint:[x+Math.sin(yaw)*3.25,y+1.68,z+Math.cos(yaw)*3.25]};
@@ -22,22 +25,32 @@ export function getSlots(rooms:GalleryRoom[]):Record<string,Slot>{
   // ground floor carries the entrances and has no wall free, but above the
   // arcade every bay has one — which is the whole answer to what the second
   // floor is for.
-  for(const b of balconyWalls(rooms))
+  for(const b of balconySlots(rooms,placements))
     slots[b.id]={name:b.name,kind:'wall',center:[b.x,b.base+1.75,b.z],yaw:b.facing,
       viewpoint:[b.x+Math.sin(b.facing)*balconyStand,b.base+1.68,
         b.z+Math.cos(b.facing)*balconyStand]};
   // A white box hangs along three walls; the fourth carries the way out.
   for(const g of suites(rooms)){
-    const label=g.name, depth=g.maxZ-g.minZ;
+    const label=g.name, depth=g.design.depth, width=g.design.width;
     (['a','b','c'] as const).forEach((key,i)=>
-      wall(g.id+'-'+key,label+' · 北牆 '+(i+1),g.minX+space.width*(.2+i*.3),g.base,g.minZ+.18,0));
+      wall(g.id+'-'+key,label+' · 北牆 '+(i+1),g.minX+width*(.2+i*.3),g.base,g.minZ+.18,0));
     (['d','e','f'] as const).forEach((key,i)=>
-      wall(g.id+'-'+key,label+' · 南牆 '+(i+1),g.minX+space.width*(.2+i*.3),g.base,g.maxZ-.18,Math.PI));
+      wall(g.id+'-'+key,label+' · 南牆 '+(i+1),g.minX+width*(.2+i*.3),g.base,g.maxZ-.18,Math.PI));
     (['g','h'] as const).forEach((key,i)=>
       wall(g.id+'-'+key,label+' · 西牆 '+(i+1),g.minX+.18,g.base,g.minZ+depth*(.34+i*.32),Math.PI/2));
+    if(g.design.model==='oval'){
+      for(const [i,key] of [...'abcdefgh'].entries()){
+        const angle=(i+.7)*2*Math.PI/8;
+        const rx=width/2,rz=depth/2;
+        const yaw=Math.atan2(-Math.cos(angle)/rx,-Math.sin(angle)/rz);
+        wall(g.id+'-'+key,label+' · 弧牆 '+(i+1),g.minX+rx+(rx-.55)*Math.cos(angle),g.base,g.minZ+rz+(rz-.55)*Math.sin(angle),yaw);
+      }
+    }
+    for(const key of 'abcdefgh')slots[g.id+'-'+key].template=g.template;
+    const sx=g.minX+width/2+g.design.stand[0],sz=g.minZ+depth/2+g.design.stand[1];
     slots[g.id+'-stand']={name:label+' · 展示台',kind:'plinth',
-      center:[g.minX+space.width*.5,g.base+1.85,(g.minZ+g.maxZ)/2],yaw:0,
-      viewpoint:[g.minX+space.width*.5+3.4,g.base+1.68,(g.minZ+g.maxZ)/2]};
+      center:[sx,g.base+1.85,sz],yaw:0,
+      viewpoint:[sx,g.base+1.68,sz+((sz-g.minZ)>depth/2?-2.65:2.65)]};
   }
   return slots;
 }
@@ -59,7 +72,7 @@ export interface Snapshot { collection:Catalog; revision: number; layout: Layout
 export function worksShown(layout:Layout,catalog:Catalog,room:GalleryRoom){
   const g=suites(layout.rooms).find(s=>s.id===room.id);
   if(!g)return [];
-  const slots=getSlots(layout.rooms);
+  const slots=getSlots(layout.rooms,layout.placements);
   return layout.placements.flatMap(p=>{
     const centre=slots[p.slot]?.center, work=catalog[p.work];
     return centre&&work&&contains(g,centre[0],centre[2])?[work]:[];
@@ -86,24 +99,23 @@ export function makeStop(p: Placement,slots:Slots): Stop {
   const slot = slots[p.slot];
   return {work:p.work, position:slot.viewpoint, target:slot.center};
 }
-export function paintingWidth(p: Placement,work=collection[p.work]) {
-  const available = 4.6;
-  const baseWidth = p.work === 'renoir' ? 2.6 : 5.2;
-  return Math.min(available,baseWidth,3.2*(work.aspect??1)) * p.scale;
+export function paintingWidth(p: Placement,work=collection[p.work],template?:GalleryTemplate) {
+  const aspect=work.aspect??1;
+  if(p.slot.startsWith('hall-u'))return Math.min(4.6,p.work==='renoir'?2.6:5.2,3.2*aspect)*p.scale;
+  const i=p.slot.lastIndexOf('-'), face=p.slot.slice(i+1);
+  const design=galleryDesign(template);
+  const span=design.model==='oval'?3.3:'gh'.includes(face)?design.depth*.32:design.width*.30;
+  const angle=Math.abs(p.angle)*Math.PI/180;
+  const available=Math.min((span-.52)/(Math.cos(angle)+Math.sin(angle)/aspect),
+    3.06/(Math.sin(angle)+Math.cos(angle)/aspect));
+  return Math.min(available,Math.min(span*.68,2.30*aspect)*p.scale);
+
 }
-// The demonstration collection lives in the one built gallery.
-const initial = [
-  place('seurat','paintings-a'), place('lilies','paintings-b'), place('paris','paintings-c'),
-  place('renoir','paintings-d'), place('bath','paintings-e'), place('bedroom','paintings-f'),
-  place('wave','paintings-g'), place('fold','paintings-stand'),
-];
-const newWorks:Placement[]=[];
-const base=getSlots(openingRooms);
-export const initialLayout: Layout = {rooms:openingRooms,placements:[...initial,...newWorks],tour:[makeStop(initial[0],base),makeStop(initial[2],base)]};
+export const initialLayout:Layout={rooms:openingRooms,placements:[],tour:[]};
 
 // Repositioning keeps a work's tour order. Removing it also removes its stop.
 export function withPlacements(layout: Layout, placements: Placement[]): Layout {
-  const slots=getSlots(layout.rooms);
+  const slots=getSlots(layout.rooms,layout.placements);
   const tour = layout.tour.flatMap(stop => {
     const item = placements.find(p => p.work === stop.work);
     return item ? [makeStop(item,slots)] : [];
@@ -118,7 +130,7 @@ function inRange(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 }
 // Only the fixed room's verified viewpoints may be saved in this version.
-export function parseLayout(value: unknown,catalog:Catalog,legacy=false): Layout | null {
+export function parseLayout(value: unknown,catalog:Catalog,legacy=false,savedHangings:readonly {slot:string}[]=[]): Layout | null {
   if(!record(value)||!Array.isArray(value.placements)||!Array.isArray(value.tour))return null;
   const rawRooms=legacy && value.rooms===undefined ? openingRooms : value.rooms;
   if(!Array.isArray(rawRooms))return null;
@@ -127,10 +139,12 @@ export function parseLayout(value: unknown,catalog:Catalog,legacy=false): Layout
     if(!record(r)||typeof r.id!=='string'||!(/^[a-z0-9-]{1,64}$/.test(r.id))||rooms.some(room=>room.id===r.id)||
       typeof r.name!=='string'||!r.name.trim()||r.name.length>60||(r.floor!==1&&r.floor!==2))return null;
     const label=(v:unknown)=>typeof v==='string'&&v.trim()&&v.length<=60?v.trim():undefined;
-    rooms.push({id:r.id,name:r.name.trim(),floor:r.floor,museum:label(r.museum),
+    if(r.template!==undefined&&!isGalleryTemplate(r.template))return null;
+    rooms.push({template:r.template??(isGalleryTemplate(r.id)?r.id:'paintings'),id:r.id,name:r.name.trim(),floor:r.floor,museum:label(r.museum),
       exhibition:label(r.exhibition),blurb:label(r.blurb),placeholder:r.placeholder===true});
   }
-  const slots=getSlots(rooms);
+  const legacyHangings=legacy?value.placements.filter((p):p is {slot:string}=>record(p)&&typeof p.slot==='string'&&/^hall-u\d+$/.test(p.slot)):savedHangings;
+  const slots=getSlots(rooms,legacyHangings);
   if(value.placements.length>Object.keys(slots).length || value.tour.length>value.placements.length)return null;
   const placements: Placement[] = [];
   for (const item of value.placements) {
