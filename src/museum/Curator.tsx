@@ -14,11 +14,12 @@ import {Checkbox} from '@/components/ui/checkbox';
 import {Textarea} from '@/components/ui/textarea';
 import {ToggleGroup,ToggleGroupItem} from '@/components/ui/toggle-group';
 import {Alert,AlertAction,AlertDescription} from '@/components/ui/alert';
+import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,AlertDialogDescription,AlertDialogFooter,AlertDialogHeader,AlertDialogTitle,AlertDialogTrigger} from '@/components/ui/alert-dialog';
 import {Breadcrumb,BreadcrumbItem,BreadcrumbLink,BreadcrumbList,BreadcrumbPage,BreadcrumbSeparator} from '@/components/ui/breadcrumb';
 import SiteHeader from './SiteHeader';
 import WorkEditor from './WorkEditor';
 import { isFlat, type WorkId } from './collection';
-import { compatible, makeStop, paintingWidth, place, getSlots, withPlacements,
+import { compatible, makeStop, paintingWidth, place, getSlots, withPlacements, withoutRoom, worksShown,
   type Frame, type Layout, type Placement, type SlotId, type Snapshot } from './exhibition';
 import { destinations, type Destination } from './building';
 import type { Jump, Movement } from './Viewer';
@@ -52,6 +53,21 @@ export default function Curator({initial}:{initial:Snapshot}) {
   function visit(room:Destination){
     setJump(j=>({at:room.at,yaw:room.yaw,n:(j?.n??0)+1}));
     setVisiting(room.id);setFocus(false);
+  }
+  const hereRoom = draft.rooms.find(r=>r.id===here);
+  const [confirming,setConfirming] = useState(false);
+  const hereShown = hereRoom ? worksShown(draft,collection,hereRoom).length : 0;
+  /** Take a gallery out of the draft. Nothing is lost until the draft is saved. */
+  function remove(id:string) {
+    const room=draft.rooms.find(r=>r.id===id);
+    if(!room)return;
+    const taken=worksShown(draft,collection,room).length;
+    const next=withoutRoom(draft,id);
+    change(next);
+    setFocus(false);setVisiting(null);
+    const elsewhere=destinations(next.rooms).find(d=>d.id!=='hall'&&d.ready!==false);
+    if(elsewhere)visit(elsewhere);
+    setMessage('「'+room.name+'」已從草稿刪除'+(taken?'，展出的 '+taken+' 件作品已撤回收藏庫':'')+'。按「儲存配置」後才會生效。');
   }
   const dirty = JSON.stringify(saved.layout) !== JSON.stringify(draft);
   const item = draft.placements.find(p=>p.work===selected);
@@ -194,6 +210,23 @@ export default function Curator({initial}:{initial:Snapshot}) {
                 title={room.ready===false?'這個分類還沒有建成展間':room.blurb}>
                 {room.name}{room.ready===false&&<span className="text-muted-foreground"> · 尚未建置</span>}</ToggleGroupItem>)}
             </ToggleGroup>
+            {hereRoom&&<AlertDialog open={confirming} onOpenChange={setConfirming}>
+              <AlertDialogTrigger render={<Button variant="destructive" size="sm" className="self-start"/>}>
+                <QIcon name="delete"/>刪除「{hereRoom.name}」</AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>刪除「{hereRoom.name}」？</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {hereShown?`裡面展出的 ${hereShown} 件作品會撤回收藏庫，作品本身不會被刪除。`:'這個展廳目前沒有展出作品。'}
+                    大廳裡通往它的拱門也會一併移除。按「儲存配置」之前，都還可以重新載入頁面復原。
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>保留展廳</AlertDialogCancel>
+                  <AlertDialogAction variant="destructive" onClick={()=>{setConfirming(false);remove(hereRoom.id);}}>刪除展廳</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>}
             <div className="relative aspect-[16/10] overflow-hidden rounded-lg border border-border bg-muted">
               {rooms.length>0?<SceneBoundary onError={()=>setSceneError(true)}><Viewer collection={collection} layout={draft} onSlot={assign} station={cameraStop.current} paused={false} reset={0}
                 pad={pad} jump={jump} onPose={ignore} onWork={ignore} onReady={()=>setReady(true)}/></SceneBoundary>:<div className="grid h-full place-items-center text-muted-foreground">從「增設展廳」挑選第一個空間模板。</div>}

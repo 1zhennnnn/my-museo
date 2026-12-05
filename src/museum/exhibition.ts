@@ -123,6 +123,24 @@ export function withPlacements(layout: Layout, placements: Placement[]): Layout 
   return {...layout,placements,tour};
 }
 
+/**
+ * The layout with one gallery taken out. Whatever hung in it comes down (the
+ * works stay in the collection, only their hanging goes) and leaves the tour
+ * with it. Which hangings were in it is found by where their slots stand, not
+ * by their names, so it holds for any template.
+ */
+export function withoutRoom(layout: Layout, id: string): Layout {
+  const gone=suites(layout.rooms).find(g=>g.id===id);
+  const before=getSlots(layout.rooms,layout.placements);
+  const rooms=layout.rooms.filter(r=>r.id!==id);
+  const kept=layout.placements.filter(p=>{
+    const c=before[p.slot]?.center;
+    return !(gone&&c&&contains(gone,c[0],c[2]));
+  });
+  const after=getSlots(rooms,kept);
+  return withPlacements({...layout,rooms},kept.filter(p=>Object.hasOwn(after,p.slot)));
+}
+
 function record(value: unknown): value is Record<string,unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
