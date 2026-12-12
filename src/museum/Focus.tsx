@@ -4,6 +4,7 @@
 // deliberately not a dark void with a floating caption any more — the point
 // of the page is that the thing is still hanging in a room the visitor was
 // just standing in.
+import {staticEdition} from './edition';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import * as T from 'three';
@@ -220,7 +221,7 @@ function Drafted({work,field,endpoint,reply,initial,initialAi,empty,ask,again,sa
       ? <>{ai&&<div><AiBadge>AI 輔助</AiBadge></div>}<p className="m-0 text-base leading-reading text-foreground">{text}</p></>
       : <p className="m-0 text-sm text-muted-foreground">{empty}</p>}
     {state==='writing'&&<AiThinking status="working" label="AI 正在撰寫"/>}
-    {draft===null&&state!=='writing'&&<div><AiButton variant="outline" size="sm" onClick={write} disabled={state!=='idle'}>{text?again:ask}</AiButton></div>}
+    {!staticEdition&&draft===null&&state!=='writing'&&<div><AiButton variant="outline" size="sm" onClick={write} disabled={state!=='idle'}>{text?again:ask}</AiButton></div>}
     {error&&<Alert variant="destructive"><Icon name="error"/><AlertDescription>{error}</AlertDescription></Alert>}
   </div>;
 }
@@ -288,8 +289,8 @@ export default function Focus({work,note,collection,onClose,onRelated,onJournal,
     {/* Quill: one panel on paper — headings in the museum's serif, sections
         divided by separators, item rows for related works, the AI set for
         everything the AI drafts or answers. */}
-    <aside className="quill flex shrink-0 grow-0 basis-[36%] min-w-card-sm max-w-card-xl flex-col border-l border-border bg-background text-foreground max-[900px]:max-w-none max-[900px]:min-w-0 max-[900px]:flex-1 max-[900px]:border-t max-[900px]:border-l-0">
-      <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-[clamp(20px,3vw,40px)] pt-12 pb-6 max-[900px]:pt-6">
+    <aside className="quill flex min-h-0 shrink-0 grow-0 basis-[36%] min-w-card-sm max-w-card-xl flex-col border-l border-border bg-background text-foreground max-[900px]:max-w-none max-[900px]:min-w-0 max-[900px]:flex-1 max-[900px]:border-t max-[900px]:border-l-0">
+      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-[clamp(20px,3vw,40px)] pt-12 pb-6 max-[900px]:pt-6">
         {work.image&&onJournal&&<Button className="self-start" variant="outline" onClick={()=>onJournal(work.image!)}>把作品加入手帳</Button>}
         <div className="flex flex-col gap-1">
           <h2 className="m-0 font-heading text-[clamp(30px,3vw,44px)] leading-heading">{work.title}</h2>
@@ -362,9 +363,9 @@ export default function Focus({work,note,collection,onClose,onRelated,onJournal,
       </div>
 
       {asking&&<Ask work={work} onClose={()=>setAsking(false)}/>}
-      <div className="flex gap-3 border-t border-border px-[clamp(20px,3vw,40px)] py-4">
+      {!staticEdition&&<div className="flex gap-3 border-t border-border px-[clamp(20px,3vw,40px)] py-4">
         <AiButton className="flex-1" variant={asking?'secondary':'default'} onClick={()=>setAsking(a=>!a)}>詢問這件作品</AiButton>
-      </div>
+      </div>}
     </aside>
   </div>;
 }

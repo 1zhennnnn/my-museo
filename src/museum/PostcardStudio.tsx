@@ -1,4 +1,5 @@
 'use client';
+import {asJpeg,photoAccept} from './heic';
 import {useEffect,useRef,useState} from 'react';
 import {Canvas,FabricObject,PencilBrush} from 'fabric';
 import {MousePointer2,Images,Sticker,Stamp,Type,Pencil,Undo2,Redo2,Trash2,Download,Upload,Check,BringToFront,SendToBack,Layers} from 'lucide-react';
@@ -172,9 +173,9 @@ export function PostcardStudio({collection,incomingPhoto,initial,initialStamp,on
             s.abort.signal.throwIfAborted();placePhotos(s.canvas,photos);setPicked([]);closeMobileTray();
           })}>{picked.length?'貼上選取的 '+picked.length+' 張':'選取照片後貼上'}</button></>:<p>館藏裡還沒有照片。</p>}
           <button className={styles.upload} onClick={()=>inputFile.current?.click()}><Upload size={15}/>從裝置加入</button>
-          <input hidden type="file" ref={inputFile} multiple accept="image/*" aria-label="加入自己的照片" onChange={e=>{
+          <input hidden type="file" ref={inputFile} multiple accept={"image/*,"+photoAccept} aria-label="加入自己的照片" onChange={e=>{
             const files=Array.from(e.target.files??[]);e.target.value='';if(!files.length)return;
-            void action(async s=>{const photos=[];for(const file of files)photos.push(await localImage(file,s.abort.signal));
+            void action(async s=>{const photos=[];for(const file of files)photos.push(await localImage(await asJpeg(file),s.abort.signal));
               s.abort.signal.throwIfAborted();placePhotos(s.canvas,photos);closeMobileTray();});
           }}/>
         </>}

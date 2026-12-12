@@ -12,6 +12,7 @@
 //
 // On a phone the four places do not fit beside the name, so they move into a
 // Quill `sheet` behind a menu button, with the account and signing out.
+import {staticEdition} from './edition';
 import {useState} from 'react';
 import Logo from './Logo';
 import {signOut,useAccount} from './account';
@@ -23,12 +24,14 @@ import {cn} from '@/lib/utils';
 /** The four places in the bar, and the account page, which lights none of them. */
 export type Place='hall'|'catalog'|'add'|'curate'|'account';
 
-const places:{key:Place;label:string;href:string;icon:string}[]=[
+const allPlaces:{key:Place;label:string;href:string;icon:string}[]=[
   {key:'hall',label:'展廳漫遊',href:'/',icon:'home'},
   {key:'catalog',label:'展品目錄',href:'/?view=catalog',icon:'menu_book'},
   {key:'add',label:'新增作品',href:'/add',icon:'upload'},
   {key:'curate',label:'布展工作室',href:'/curate',icon:'palette'},
 ];
+// The static VIVERSE edition has only the museum itself: no uploads, no studio.
+const places=staticEdition?allPlaces.filter(p=>p.key==='hall'||p.key==='catalog'):allPlaces;
 
 export default function SiteHeader({current,onPlace,extra,tone='page'}:{
   current:Place;

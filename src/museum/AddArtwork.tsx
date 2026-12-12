@@ -12,6 +12,7 @@
 // Without an AI key the page still works. It says the AI is not set up, falls
 // back to what the file name honestly tells it, and every field is the
 // visitor's to fill.
+import {asPhotos,isHeicFile,photoAccept} from './heic';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import SiteHeader from './SiteHeader';
 import QuickCapture from './QuickCapture';
@@ -239,14 +240,14 @@ export default function AddArtwork({collection,rooms}:{
     }
   },[items,read]);
 
-  const take=useCallback((files:FileList|File[]|null)=>{
+  const take=useCallback((files:FileList|File[]|null,earlier:string[]=[])=>{
     if(!files)return;
     const list=[...files];
-    const bad:string[]=[];
+    const bad:string[]=[...earlier];
     const room=MOST-live.current.length;
     const added:Item[]=[];
     for(const file of list){
-      if(!/^image\/(jpeg|png|webp)$/.test(file.type)){bad.push(`${file.name}：請使用 JPEG、PNG 或 WebP`);continue;}
+      if(!/^image\/(jpeg|png|webp)$/.test(file.type)){bad.push(`${file.name}：請使用 JPEG、PNG、WebP 或 HEIC`);continue;}
       if(file.size>BIGGEST){bad.push(`${file.name}：超過 24 MB`);continue;}
       if(added.length>=room){bad.push(`${file.name}：一次最多 ${MOST} 張`);continue;}
       const base:Item={key:crypto.randomUUID(),file,preview:URL.createObjectURL(file),
@@ -264,6 +265,19 @@ export default function AddArtwork({collection,rooms}:{
     setSelected(s=>s??added[0].key);
     setStep(1);
   },[aiReady,collection,patch]);
+  // HEIC photos become JPEGs first (heic.ts); then everything goes through take().
+  const [converting,setConverting]=useState(false);
+  const intake=useCallback(async(files:FileList|File[]|null)=>{
+    if(!files?.length)return;
+    const list=[...files];
+    if(!list.some(isHeicFile)){take(list);return;}
+    setConverting(true);
+    try{
+      const {photos,failed}=await asPhotos(list);
+      take(photos,failed.map(name=>`${name}：HEIC 照片轉換失敗，請改用 JPEG`));
+    }finally{setConverting(false);}
+  },[take]);
+
 
   const current=items.find(it=>it.key===selected)??items[0];
   const edit=(key:FieldKey,value:string)=>{
@@ -370,12 +384,12 @@ export default function AddArtwork({collection,rooms}:{
   return <div className="quill museo-page min-h-screen text-foreground"
     onDragOver={e=>{if(step<2){e.preventDefault();setDragging(true);}}}
     onDragLeave={e=>{if(e.currentTarget===e.target)setDragging(false);}}
-    onDrop={e=>{if(step<2){e.preventDefault();setDragging(false);take(e.dataTransfer.files);}}}>
+    onDrop={e=>{if(step<2){e.preventDefault();setDragging(false);void intake([...e.dataTransfer.files]);}}}>
     <SiteHeader current="add"/>
-    <input ref={picker} type="file" multiple accept="image/jpeg,image/png,image/webp" className="hidden"
-      onChange={e=>{take(e.target.files);e.target.value='';}}/>
+    <input ref={picker} type="file" multiple accept={photoAccept} className="hidden"
+      onChange={e=>{const f=e.target.files?[...e.target.files]:null;e.target.value='';void intake(f);}}/>
     <input ref={shooter} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="hidden"
-      onChange={e=>{take(e.target.files);e.target.value='';}}/>
+      onChange={e=>{const f=e.target.files?[...e.target.files]:null;e.target.value='';void intake(f);}}/>
 
     <main className="mx-auto flex w-[min(1240px,94%)] flex-col gap-6 py-8">
       <div className="flex flex-col gap-3">
@@ -411,6 +425,7 @@ export default function AddArtwork({collection,rooms}:{
         <AlertTitle>AI 服務尚未設定</AlertTitle>
         <AlertDescription>暫時無法自動辨識與撰寫介紹。照片仍可上傳，資料請自行填寫。</AlertDescription>
       </Alert>}
+      {converting&&<p role="status" className="m-0 text-sm text-muted-foreground">正在把 HEIC 照片轉成 JPEG…</p>}
       {rejected.length>0&&<Alert variant="destructive">
         <Icon name="warning"/>
         <AlertTitle>{rejected.length} 張照片沒有加入</AlertTitle>
@@ -424,7 +439,7 @@ export default function AddArtwork({collection,rooms}:{
       {step===0&&<Card className="mx-auto w-full max-w-thread">
         <CardHeader>
           <CardTitle>上傳與辨識照片</CardTitle>
-          <CardDescription>可一次選取多張 · JPEG、PNG 或 WebP · 單張最多 24 MB · 一次最多 {MOST} 張</CardDescription>
+          <CardDescription>可一次選取多張 · JPEG、PNG、WebP 或 iPhone 的 HEIC · 單張最多 24 MB · 一次最多 {MOST} 張</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <button type="button" onClick={()=>picker.current?.click()}

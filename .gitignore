@@ -43,3 +43,7 @@ tools/
 Dockerfile
 .dockerignore
 fly.toml
+
+# VIVERSE visitor edition: packed exhibition data (personal) and build output
+/viverse/
+/out-viverse/

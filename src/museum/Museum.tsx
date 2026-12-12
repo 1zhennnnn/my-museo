@@ -1,4 +1,5 @@
 'use client';
+import {staticEdition} from './edition';
 import dynamic from 'next/dynamic';
 import { useCallback,useEffect,useMemo,useRef,useState } from 'react';
 import Icon from './Icon';
@@ -411,7 +412,7 @@ export default function Museum({layout,collection:shipped,startInside=false,intr
             <Button variant="ghost" size="icon-sm" className="absolute top-3 right-3 z-raised" aria-label="關閉面板" autoFocus onClick={close}><QIcon name="close"/></Button>
             <div className={panel==='journal'?'p-0':'p-6'}>
               {panel==='journal'&&<JournalBook incomingPhoto={journalPhoto} collection={collection} memory={postcardMemory} initialStamp={initialStamp}/>}
-              {panel==='catalog'&&<CatalogPanel groups={shown} count={exhibited.length} onOpen={id=>{setFromCatalog(true);setPanel(id);}} works={Object.values(collection)} onSaved={saved}/>}
+              {panel==='catalog'&&<CatalogPanel groups={shown} count={exhibited.length} onOpen={id=>{setFromCatalog(true);setPanel(id);}} works={Object.values(collection)} onSaved={staticEdition?undefined:saved}/>}
               {panel==='help'&&<><p className="m-0 text-xs font-medium tracking-label text-muted-foreground">VISITOR GUIDE</p><h2 className="m-0 mb-4 pr-10 font-heading text-2xl">參觀說明</h2><dl className="flex flex-col gap-1 text-sm leading-reading [&_dd]:mb-3 [&_dd]:text-muted-foreground [&_dt]:font-medium"><dt>移動與轉向</dt><dd>↑ 前進、↓ 後退、← 左轉、→ 右轉。轉向後按 ↑，即可朝新的方向行走。按住畫面拖曳可環視四周。觸控裝置使用畫面方向鈕。</dd><dt>坐下看展</dt><dd>靠近長椅時，按 F 坐下，再按一次 F 起身。坐下時會保留原本面向，也可以環視。空白鍵與畫面上的「坐下／起身」按鈕同樣可用，按前進或後退也能站起。</dd><dt>前往展間</dt><dd>有展品的拱口會透出柔光。走近並面向入口，點選浮現的「進入展間」，或按 Enter 進入；直接走進拱口也能入場。也可以按「選擇展間」查看全館清單。從展間的返回門可回到大廳。</dd><dt>查看作品</dt><dd>點選畫作或雕塑可查看作品資料。關閉面板後，可從原地繼續參觀。</dd><dt>寫手帳</dt><dd>從大廳右側拱門進入手帳亭，再點室內的手帳工作台，或從全館平面圖開啟，挑作品、寫手記並蓋上紀念章。</dd><dt>導覽與退出</dt><dd>「開始導覽」可依序切換觀賞位置。按 Esc 關閉面板或退出導覽，自由漫遊時按 Esc 可離開展廳。</dd></dl></>}
               {panel==='map'&&<><p className="m-0 text-xs font-medium tracking-label text-muted-foreground">FLOOR PLAN</p><h2 className="m-0 mb-3 pr-10 font-heading text-2xl">{location}</h2>
                 <div className="[&_.plan]:h-auto [&_.plan]:max-h-[45svh] [&_.plan]:w-full"><Floorplan pose={pose} layout={layout} here={currentRoom} collection={collection}/></div>
@@ -427,7 +428,7 @@ export default function Museum({layout,collection:shipped,startInside=false,intr
           </article>
         </dialog>
         {work&&<Focus onJournal={src=>{journalPhoto.current=src;openDesk();}} work={work} note={layout.placements.find(p=>p.work===work.id)?.note} onClose={close}
-          collection={collection} onSaved={saved}
+          collection={collection} onSaved={staticEdition?undefined:saved}
           walkable={id=>roomStops.some(s=>s.work===id)}
           onRelated={id=>{
             // In this room: close the panel and walk to it. Elsewhere: open it.

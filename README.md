@@ -34,6 +34,12 @@ npm test             # 單元測試
 
 `scripts/serve-public.sh` 以正式模式在 3300 埠啟動網站，並透過 ngrok（`.public-domain` 寫入固定網域）或 Cloudflare 臨時通道提供 HTTPS 網址；`scripts/backup-db.sh` 備份資料庫。
 
+## VIVERSE 參觀版
+
+`scripts/viverse/build.sh` 產生可上傳 [VIVERSE](https://www.viverse.com/) 的純前端參觀版：把目前的展覽與作品打包成檔案（不含原始照片與個人筆記），以 `MUSEO_VIVERSE=1` 靜態建置（只有 `*.viverse.tsx` 是路由），所有路徑改成相對路徑，最後壓成 zip。參觀版沒有登入、新增作品、布展與 AI 問答。在 VIVERSE Studio 上傳後需開啟 `xr-spatial-tracking` 權限才能進入 VR。
+
+照片支援 iPhone 的 HEIC：瀏覽器先轉成 JPEG（heic-to，LGPL-3.0），再走一般的上傳與辨識流程。
+
 ## 結構
 
 | 位置 | 內容 |

@@ -1,4 +1,5 @@
 'use client';
+import {asJpeg,isHeicFile,photoAccept} from './heic';
 import {useEffect,useRef,useState} from 'react';
 import {Camera} from 'lucide-react';
 import {Button} from '@/components/ui/button';
@@ -90,10 +91,17 @@ export default function QuickCapture(){
         <input type="checkbox" checked={recognize} disabled={busy} onChange={e=>setRecognize(e.target.checked)}/>
         自動辨識作品（先用免費的館藏比對，比不中才用 AI）
       </label>
-      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="hidden"
-        onChange={e=>{
-          const file=e.target.files?.[0];e.target.value='';
-          if(!file)return;
+      <input ref={input} type="file" accept={photoAccept} capture="environment" className="hidden"
+        onChange={async e=>{
+          const picked=e.target.files?.[0];e.target.value='';
+          if(!picked)return;
+          let file=picked;
+          if(isHeicFile(picked)){
+            setBusy(true);setError('');
+            try{file=await asJpeg(picked);}
+            catch{setBusy(false);setError('這張 HEIC 照片無法轉換，請改用 JPEG。');return;}
+            setBusy(false);
+          }
           if(file.size>24*1024*1024){setError('單張照片上限為 24 MB。');return;}
           const key=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
           void collect({file,key,kind,visited:new Date().toLocaleDateString('sv-SE')});

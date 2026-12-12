@@ -170,7 +170,9 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
 
 @media(max-width:900px){
   .focus{flex-direction:column}
-  .focus-stage{flex:0 0 42dvh}
+  /* svh, not dvh: the 3D view keeps its height while the phone's toolbar
+     comes and goes, so the panel below does not jump as you scroll it. */
+  .focus-stage{flex:0 0 42svh}
   .focus-panel{flex:1;max-width:none;min-width:0;border-left:0;border-top:1px solid #00000014}
   .focus-scroll{padding:22px 20px 12px}
   .focus-actions{padding:12px 20px 18px}
