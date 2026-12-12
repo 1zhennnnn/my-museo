@@ -18,6 +18,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import {betaZodOutputFormat} from '@anthropic-ai/sdk/helpers/beta/zod';
 import {z} from 'zod';
 import sharp from 'sharp';
+import {appendFile,mkdir} from 'node:fs/promises';
 import {existsSync,readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
@@ -34,6 +35,23 @@ const geminiModels=(process.env.GEMINI_MODEL||process.env.GEMINI_MODELS||
   'gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3-flash-preview,gemini-3.5-flash-lite')
   .split(',').map(m=>m.trim()).filter(Boolean);
 const geminiModel=geminiModels[0];
+// Models to try first for light calls (the yes/no picture comparison), e.g.
+// GEMINI_LIGHT_MODELS=gemini-3.5-flash-lite. Off by default: measured
+// 2026-12-08, Flash-Lite saved US$0.0002 a comparison (the two pictures,
+// billed as input, are most of it) while thinking 400 tokens, and it judged
+// a correctly named photo ("William", read off the label) not the same work.
+const geminiLight=(process.env.GEMINI_LIGHT_MODELS||'').split(',').map(m=>m.trim()).filter(Boolean);
+// Thinking is billed as output, and naming a work or picking an exhibition's
+// pieces needs little of it: "low" is accepted by every model on the ladder
+// ("minimal" is not). On 3.8 Flash it cut a recognition's thinking to 0
+// tokens: about US$0.0027 a photo, 2,150 tokens in and 290 out.
+const geminiThinking=process.env.MUSEO_GEMINI_THINKING||'low';
+// US$ per million tokens, input and output (thinking counts as output), from
+// ai.google.dev/gemini-api/docs/pricing on 2026-12-08. 3.8 and 3.6 Flash are
+// at an introductory rate that doubles on 2027-01-01; 3.7 Flash is not listed
+// and is counted as 3.8.
+const geminiPrice:[RegExp,number,number][]=[
+  [/3\.[678]-flash(?!-lite)/,0.75,3.75],[/3-flash/,0.5,3],[/flash-lite/,0.3,2.5],[/pro/,2,12],[/./,0.75,3.75]];
 // OpenRouter's free vision models (ids ending ":free"). The free tier is 50
 // requests a day across all of them — 1,000 once the account has bought $10 of
 // credit — so like Gemini it is a ladder, each model closed when it says no.
@@ -89,14 +107,14 @@ interface Picture{base64:string;mime:'image/jpeg'}
  * (larger buys nothing and costs tokens), re-encoded as JPEG whatever it
  * arrived as.
  */
-async function prepare(bytes:Buffer):Promise<Picture>{
+async function prepare(bytes:Buffer,longest?:number):Promise<Picture>{
   // Groq's free tier allows 8,000 tokens a minute and an open vision model
   // pays per pixel, so it gets a smaller picture: 1024 px still shows a
   // painting and its wall label, at well under half the tokens.
   // The picture is made before the dispatcher picks a backend, so when Groq
   // may take it, it is Groq-sized; Gemini reads a painting and its label as
   // well at 1024 px.
-  const side=provider()!=='anthropic'&&backends().includes('groq')?1024:1568;
+  const side=longest??(provider()!=='anthropic'&&backends().includes('groq')?1024:1568);
   try{
     const jpeg=await sharp(bytes,{limitInputPixels:64000000}).rotate()
       .resize({width:side,height:side,fit:'inside',withoutEnlargement:true})
@@ -105,12 +123,13 @@ async function prepare(bytes:Buffer):Promise<Picture>{
   }catch{throw new AiError('unreadable','無法讀取這張照片，請確認是 JPEG、PNG 或 WebP。');}
 }
 
-/** The picture of a work already in the collection, wherever it is kept. */
-export function pictureOf(work:Work):Buffer|null{
+/** The picture of a work already in `owner`'s collection, wherever it is kept. */
+export function pictureOf(owner:string,work:Work):Buffer|null{
   if(!work.image)return null;
-  const stored=work.image.match(/^\/api\/works\/([\w-]+)$/);
+  // A version mark (?v=…) follows a picture swapped for the museum's own.
+  const stored=work.image.match(/^\/api\/works\/([\w-]+)(?:\?v=\d+)?$/);
   if(stored){
-    const row=readAsset(stored[1],false);
+    const row=readAsset(owner,stored[1],false);
     return row?Buffer.from(row.bytes as Uint8Array):null;
   }
   if(work.image.startsWith('/')&&!work.image.includes('..')){
@@ -143,19 +162,37 @@ const RecognitionSchema=z.object({
   signature:z.string().describe('What a signature, monogram, seal or inscription visible in this photo reads, transcribed as written (e.g. "Claude Monet 1906"); empty string if none is visible.'),
   museum:z.string().describe('The institution that holds this specific work, only if known or shown on a label; empty string otherwise.'),
   kind:z.enum(['flat','sculpture']).describe('flat for paintings, prints, drawings and photographs; sculpture for three-dimensional objects.'),
-  introduction:z.string().describe('The wall-label introduction. If not recognized, describe what is visible without attributing it.'),
+  // The paid recognition only names the work; a free model writes the
+  // introduction afterwards (introduce), so this stays empty and costs nothing.
+  introduction:z.string().describe('Always an empty string: the introduction is written separately.'),
   evidence:z.string().describe('One short sentence in zh-TW on what your answer actually rests on. Mention a wall label only if one is visible in this photo.'),
 });
 /** `by` names the model that answered, so the page can say which one it was. */
 export type Recognition=z.infer<typeof RecognitionSchema>&{by?:string};
 
-function recognitionTask(hint:{place?:string;museum?:string}){
+/** A work a picture search found to look like the photo: a lead, not an answer. */
+export interface Candidate{title:string;artist:string;date:string;medium:string;culture:string;museum:string}
+export interface RecognitionHint{place?:string;museum?:string;candidates?:Candidate[]}
+
+function recognitionTask(hint:RecognitionHint){
   const context=[hint.museum&&`The visitor says they were at: ${hint.museum}.`,
     hint.place&&`The visitor says the place was: ${hint.place}.`].filter(Boolean).join(' ');
+  // A visitor's photo is often a corner, an angle or a reflection the model
+  // cannot place on its own, while a picture search of a museum's collection
+  // usually has the right work somewhere in its first few hits. Named here, the
+  // model only has to recognise one of them rather than recall it from nothing;
+  // whatever it picks is compared with the catalogue picture afterwards.
+  const leads=hint.candidates?.length?`
+
+A picture search of ${hint.candidates[0].museum}'s collection found these works that look like the photo. The photo may show one of them, or none of them — a search always finds something:
+${hint.candidates.map((c,i)=>`${i+1}. ${[c.title,c.artist||c.culture,c.date,c.medium].filter(Boolean).join(' — ')}`).join('\n')}
+Answer with one of them only if what you see in the photo matches that work's description in its particulars; then copy its title and artist exactly as written above into original_title and artist_original. If a legible label in the photo names a different work, follow the label. Otherwise ignore the list and identify the work as you would without it.`:'';
   return `This photo was taken by a visitor in a museum or gallery. It may be at an angle, cropped, behind glass or partly in shadow.
 
-Identify the artwork in it. A wall label or caption visible in the photo is the strongest evidence — read it if there is one. Identify a work only when you are reasonably confident it is that specific work; a similar style is not enough. Check the artist carefully: works in a shared style are often confused with one another. If you cannot identify the specific work, set recognized to false and leave title, original_title and museum as empty strings — but if a signature or label in the photo names the artist or date, still give those. Then write the introduction as a description of what is visible.
-${context?`\n${context} Use this only as supporting context; it does not by itself identify the work.\n`:''}`;
+First look for a museum label anywhere in the photo: a small plaque or card beside, below or in front of the work, or on the glass of a case, often only partly in frame. If one is legible, read it: a title, artist, date or accession number on it identifies the work better than anything else, and it overrides your own impression and any search results below. If the photo shows several objects, identify the one the photo is centred on.
+
+Then identify the artwork. Identify a work only when you are reasonably confident it is that specific work; a similar style is not enough. Check the artist carefully: works in a shared style are often confused with one another. If you cannot identify the specific work, set recognized to false and leave title, original_title and museum as empty strings — but if a signature or label in the photo names the artist or date, still give those.
+${context?`\n${context} Use this only as supporting context; it does not by itself identify the work.\n`:''}${leads}`;
 }
 
 /** The record as the model should see it: only what is actually filled in. */
@@ -272,12 +309,27 @@ async function groqOnce(messages:GroqMessage[],json:boolean,reroutable=false):Pr
 // -------------------------------------------------------------------- Gemini
 
 /**
+ * What one Gemini call cost, appended to .data/ai-usage.jsonl and the server
+ * log: the credit is small, so every call should be countable afterwards.
+ */
+function recordUsage(model:string,task:string,usage?:{promptTokenCount?:number;candidatesTokenCount?:number;thoughtsTokenCount?:number}){
+  if(!usage)return;
+  const input=usage.promptTokenCount??0, output=usage.candidatesTokenCount??0, thinking=usage.thoughtsTokenCount??0;
+  const [,inRate,outRate]=geminiPrice.find(([re])=>re.test(model))!;
+  const usd=(input*inRate+(output+thinking)*outRate)/1e6;
+  const line={at:new Date().toISOString(),model,task,input,output,thinking,usd:Number(usd.toFixed(6))};
+  console.log(`[ai] ${model} ${task||'-'} in ${input} out ${output} think ${thinking} ≈ US$${usd.toFixed(4)}`);
+  const dir=join(process.cwd(),'.data');
+  mkdir(dir,{recursive:true}).then(()=>appendFile(join(dir,'ai-usage.jsonl'),JSON.stringify(line)+'\n')).catch(()=>{});
+}
+
+/**
  * The same conversation as Groq's, sent to Gemini: the system message becomes
  * its system instruction, an image part becomes inline data, the assistant is
  * "model". JSON mode asks for application/json; the reply is still read
  * leniently by asRecognition, as Groq's is.
  */
-async function gemini(messages:GroqMessage[],json=false,reroutable=false):Promise<{text:string;model:string}>{
+async function gemini(messages:GroqMessage[],json=false,reroutable=false,task='',light=false):Promise<{text:string;model:string}>{
   const key=process.env.GEMINI_API_KEY;
   if(!key)throw unconfigured();
   const system=messages.filter(m=>m.role==='system').map(m=>typeof m.content==='string'?m.content:'').join('\n\n');
@@ -292,16 +344,18 @@ async function gemini(messages:GroqMessage[],json=false,reroutable=false):Promis
   const body=JSON.stringify({
     ...(system?{systemInstruction:{parts:[{text:system}]}}:{}),
     contents,
-    generationConfig:{temperature:.3,...(json?{responseMimeType:'application/json'}:{})},
+    generationConfig:{temperature:.3,...(json?{responseMimeType:'application/json'}:{}),
+      ...(geminiThinking!=='default'?{thinkingConfig:{thinkingLevel:geminiThinking}}:{})},
   });
+  const ladder=light?[...geminiLight,...geminiModels.filter(m=>!geminiLight.includes(m))]:geminiModels;
   let last:AiError=new AiError('failed','AI 服務暫時無法回應，請稍後再試。');
   let attempt=0;
   for(let tries=0;tries<12;tries++){
     const now=Date.now();
-    const model=geminiModels.find(m=>(geminiClosed.get(m)??0)<=now);
+    const model=ladder.find(m=>(geminiClosed.get(m)??0)<=now);
     if(!model){
       // Every model on the ladder has spent its day.
-      const back=Math.min(...geminiModels.map(m=>geminiClosed.get(m)??now));
+      const back=Math.min(...ladder.map(m=>geminiClosed.get(m)??now));
       lanes.gemini.until=back;
       throw new AiError('busy',`Gemini 今天的免費額度已用完，約 ${Math.max(1,Math.ceil((back-now)/60_000))} 分鐘後恢復。`);
     }
@@ -325,6 +379,7 @@ async function gemini(messages:GroqMessage[],json=false,reroutable=false):Promis
       const text=(candidate?.content?.parts??[]).filter((x:{text?:string;thought?:boolean})=>x.text&&!x.thought)
         .map((x:{text:string})=>x.text).join('').trim();
       if(!text)throw new AiError('failed','AI 沒有產生內容，請再試一次。');
+      recordUsage(model,task,data?.usageMetadata);
       return {text,model:data?.modelVersion||model};
     }
     const status=response.status;
@@ -456,9 +511,13 @@ function backends():Backend[]{
 /** "Gemini 3.8 Flash", from the model id that answered. */
 const geminiName=(model:string)=>'Gemini '+model.replace(/^gemini-/,'').replace(/-/g,' ')
   .replace(/\b(flash|lite|preview|pro)\b/g,w=>w[0].toUpperCase()+w.slice(1));
-async function chat(messages:GroqMessage[],json=false):Promise<{text:string;by:string}>{
-  const open=backends();
-  if(!open.length)throw unconfigured();
+/** Said when a writing task finds no free model to run on. */
+export const FREE_ONLY='免費 AI 今天的額度已用完或暫時無法使用，請稍後再試。';
+async function chat(messages:GroqMessage[],json=false,{task='',light=false,free:freeOnly=false}:{task?:string;light?:boolean;free?:boolean}={}):Promise<{text:string;by:string}>{
+  // Writing (introductions, answers) runs on the free models only: the paid
+  // credit is kept for recognising works, where its accuracy matters.
+  const open=backends().filter(b=>!freeOnly||b!=='gemini');
+  if(!open.length)throw freeOnly&&backends().length?new AiError('busy',FREE_ONLY):unconfigured();
   const now=Date.now();
   // A lane closed for more than a minute (a daily quota spent) is left out
   // altogether while another one is open.
@@ -472,7 +531,7 @@ async function chat(messages:GroqMessage[],json=false):Promise<{text:string;by:s
     const b=order[i], last=i===order.length-1;
     lanes[b].busy++;
     try{
-      if(b==='gemini'){const {text,model}=await gemini(messages,json,!last);return {text,by:geminiName(model)};}
+      if(b==='gemini'){const {text,model}=await gemini(messages,json,!last,task,light);return {text,by:geminiName(model)};}
       if(b==='openrouter'){const {text,model}=await openrouter(messages,json,!last);
         return {text,by:model.replace(/^[^/]+\//,'').replace(/:free$/,'').replace(/-it$/,'')+'（OpenRouter）'};}
       return {text:await groq(messages,json,!last),by:'Groq'};
@@ -538,14 +597,14 @@ const claudeBase={model:claudeModel,max_tokens:16000,
 // ------------------------------------------------------------------- the API
 
 /** A photo, read as a draft record. Every field is a draft the visitor confirms. */
-export async function recognize(photo:Buffer,hint:{place?:string;museum?:string}={}):Promise<Recognition>{
+export async function recognize(photo:Buffer,hint:RecognitionHint={}):Promise<Recognition>{
   const p=provider();if(!p)throw unconfigured();
   const picture=await prepare(photo);
   if(p!=='anthropic'){
     const {text,by}=await chat([
       {role:'system',content:VOICE},
       {role:'user',content:[{type:'text',text:`${recognitionTask(hint)}\n${JSON_SHAPE}`},groqImage(picture)]},
-    ],true);
+    ],true,{task:'recognize'});
     return {...asRecognition(text),by};
   }
   try{
@@ -558,6 +617,39 @@ export async function recognize(photo:Buffer,hint:{place?:string;museum?:string}
   }catch(error){throw explain(error);}
 }
 
+const SameSchema=z.object({
+  same:z.boolean().describe('True only if both pictures show the very same physical object.'),
+});
+/**
+ * Whether the visitor's photo shows the work in a catalogue picture. A title
+ * that exists in a catalogue proves only that the work exists; a model that
+ * guessed wrong usually guessed something real. Shown both pictures, a model
+ * answers a much easier question than naming the work from nothing, and
+ * the picture search cannot answer it at all: by its measure every armour
+ * looks like every other armour. Null when no model could be asked.
+ */
+export async function sameWork(photo:Buffer,reference:Buffer,label:string):Promise<boolean|null>{
+  const p=provider();if(!p)return null;
+  try{
+    // Two pictures in one request: smaller ones keep it inside Groq's
+    // per-minute token budget, and 768 px still shows a work's particulars.
+    const [a,b]=await Promise.all([prepare(photo,768),prepare(reference,768)]);
+    const task=`The first picture is a visitor's photo taken in a museum; it may be at an angle, cropped, behind glass or partly in shadow. The second is the museum's catalogue picture of ${label}.
+Do they show the very same physical object? Compare particulars — composition, figures, pose, decoration, damage, proportions — not just subject or style. Another version, a copy, a cast in another collection, or a different work of the same type counts as not the same. If the photo is too unclear to tell, answer false.`;
+    if(p!=='anthropic'){
+      const {text}=await chat([
+        {role:'user',content:[{type:'text',text:`${task}\nReply with one JSON object and nothing else: {"same": true|false}`},groqImage(a),groqImage(b)]},
+      ],true,{task:'same',light:true});
+      const raw=JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g,''));
+      return typeof raw.same==='boolean'?raw.same:null;
+    }
+    const response=await claude().beta.messages.parse({...claudeBase,max_tokens:2000,
+      output_config:{effort:'low',format:betaZodOutputFormat(SameSchema)},
+      messages:[{role:'user',content:[claudeImage(a),claudeImage(b),{type:'text',text:task}]}]});
+    return response.parsed_output?.same??null;
+  }catch{return null;}
+}
+
 /**
  * An introduction for one work. The record is authoritative — it is what the
  * visitor confirmed — so the model writes from it and from the picture, and
@@ -568,7 +660,7 @@ export async function introduce(work:Partial<Work>,photo?:Buffer|null):Promise<s
   const picture=photo?await prepare(photo):null;
   const task=introductionTask(work,Boolean(picture));
   if(p!=='anthropic')return (await chat([{role:'system',content:VOICE},
-    {role:'user',content:picture?[{type:'text',text:task},groqImage(picture)]:task}])).text;
+    {role:'user',content:picture?[{type:'text',text:task},groqImage(picture)]:task}],false,{task:'introduce',free:true})).text;
   try{
     const response=await claude().beta.messages.create({...claudeBase,output_config:{effort:'low'},
       messages:[{role:'user',content:[...(picture?[claudeImage(picture)]:[]),{type:'text' as const,text:task}]}]});
@@ -591,7 +683,7 @@ export async function aboutArtist(work:Partial<Work>):Promise<string>{
 ${recordOf(work)}
 
 80–140 characters of zh-TW, plain prose, no heading: who the artist was, when and where they worked, and what they are known for — and, if the record's movement is filled in, how they relate to it. Only what is well established about this artist; if the name is ambiguous or you do not know them, say in one sentence that there is not enough reliable information, and nothing more. Reply with the note only.`;
-  if(p!=='anthropic')return (await chat([{role:'system',content:VOICE},{role:'user',content:task}])).text;
+  if(p!=='anthropic')return (await chat([{role:'system',content:VOICE},{role:'user',content:task}],false,{task:'artist',free:true})).text;
   try{
     const response=await claude().beta.messages.create({...claudeBase,output_config:{effort:'low'},
       messages:[{role:'user',content:[{type:'text' as const,text:task}]}]});
@@ -599,9 +691,56 @@ ${recordOf(work)}
   }catch(error){throw explain(error);}
 }
 
-export async function ask(work:Work,question:string,history:Exchange[]=[]):Promise<string>{
+const ProposalSchema=z.object({
+  title:z.string().describe('The exhibition title in zh-TW, at most 16 characters.'),
+  blurb:z.string().describe('One line for the entrance in zh-TW, at most 60 characters.'),
+  room:z.string().describe('The id of the room whose character suits the theme best.'),
+  works:z.array(z.object({
+    id:z.string().describe('A work id exactly as listed.'),
+    reason:z.string().describe('Why it belongs in this exhibition: one zh-TW sentence, at most 40 characters.'),
+  })).describe('The chosen works in the order a visitor should meet them.'),
+});
+export type Proposal=z.infer<typeof ProposalSchema>;
+/**
+ * An exhibition proposal from the visitor's own collection: which works fit
+ * the theme they described, in what order, in which room. Only works in the
+ * list can be chosen, and the route drops any id that is not.
+ */
+export async function proposeExhibition(theme:string,works:string,rooms:string,limit:{walls:number;stands:number}):Promise<Proposal>{
   const p=provider();if(!p)throw unconfigured();
-  const photo=pictureOf(work);
+  const task=`A visitor wants to put on an exhibition in their own digital museum, using only works already in their collection. Their brief:
+"""${theme}"""
+
+Their collection, one work per line (id | flat or object | title | artist | date | movement | medium | museum | note):
+${works}
+
+Rooms to choose from (id | name | character | what it holds):
+${rooms}
+
+Choose the works that genuinely fit the brief and order them as a visitor should meet them, so the sequence tells something (a development, a contrast, a journey). At most ${limit.walls} flat works and at most ${limit.stands} objects; fewer is fine. Never pad the exhibition with works that do not fit — if only two fit, choose two, and if none fit, return an empty list. Then give it a title and an entrance line in the voice of a museum, and pick the room whose character suits it and can hold what you chose.`;
+  if(p!=='anthropic'){
+    const shape=`Reply with one JSON object and nothing else. Keys:
+- title (string): ${ProposalSchema.shape.title.description}
+- blurb (string): ${ProposalSchema.shape.blurb.description}
+- room (string): ${ProposalSchema.shape.room.description}
+- works (array of {id, reason}): ${ProposalSchema.shape.works.description}`;
+    const {text}=await chat([{role:'system',content:VOICE},{role:'user',content:`${task}\n\n${shape}`}],true,{task:'curate'});
+    try{return ProposalSchema.parse(JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g,'')));}
+    catch{throw new AiError('failed','AI 回覆的格式不完整，請再試一次。');}
+  }
+  try{
+    const response=await claude().beta.messages.parse({...claudeBase,
+      output_config:{effort:'medium',format:betaZodOutputFormat(ProposalSchema)},
+      messages:[{role:'user',content:[{type:'text',text:task}]}]});
+    if(response.stop_reason==='refusal')throw new AiError('refused','AI 無法處理這個主題，請換個說法。');
+    if(!response.parsed_output)throw new AiError('failed','AI 回覆的格式不完整，請再試一次。');
+    return response.parsed_output;
+  }catch(error){throw explain(error);}
+}
+
+export async function ask(owner:string,work:Work,question:string,history:Exchange[]=[]):Promise<string>{
+  const p=provider();if(!p)throw unconfigured();
+  const photo=pictureOf(owner,work);
   const picture=photo?await prepare(photo):null;
   const context=askContext(work);
   const turns=history.slice(-6);
@@ -611,7 +750,7 @@ export async function ask(work:Work,question:string,history:Exchange[]=[]):Promi
     const messages:GroqMessage[]=[{role:'system',content:VOICE}];
     turns.forEach((t,i)=>{messages.push({role:'user',content:i===0?first(t.q):t.q},{role:'assistant',content:t.a});});
     messages.push({role:'user',content:turns.length?question:first(question)});
-    return (await chat(messages)).text;
+    return (await chat(messages,false,{task:'ask',free:true})).text;
   }
   const opening=[...(picture?[claudeImage(picture)]:[]),{type:'text' as const,text:context}];
   const messages:Anthropic.Beta.BetaMessageParam[]=[];

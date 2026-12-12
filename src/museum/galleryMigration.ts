@@ -10,7 +10,7 @@ export function migrateTemplateRooms(raw:Layout,hadSampleMigration:boolean):Layo
     id,name:legacyNames[id],floor:1 as const,museum:id==='paintings'?legacyNames[id]:undefined
   }));
   const rooms:GalleryRoom[]=previous.flatMap((room:GalleryRoom)=>{
-    if(room.template)return [room];
+    if(room.template||room.blueprint)return [room];
     const template=isGalleryTemplate(room.id)?room.id:'paintings';
     if(!isGalleryTemplate(room.id))return [{...room,template,floor:hadSampleMigration?2:room.floor}];
     const design=galleryDesign(template);

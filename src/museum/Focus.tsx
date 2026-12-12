@@ -22,6 +22,9 @@ import {AiThinking} from '@/components/ui/ai-thinking';
 import {PromptComposer} from '@/components/ui/prompt-composer';
 import {SuggestedPrompts} from '@/components/ui/suggested-prompts';
 import {Item,ItemActions,ItemContent,ItemDescription,ItemGroup,ItemMedia,ItemTitle} from '@/components/ui/item';
+import {readerItems} from './exhibitMedia';
+import {MediaReader} from './WorkMedia';
+import WorkEditor from './WorkEditor';
 import { ribbon } from './ribbon';
 import type { Catalog, Work, WorkId } from './collection';
 
@@ -222,27 +225,6 @@ function Drafted({work,field,endpoint,reply,initial,initialAi,empty,ask,again,sa
   </div>;
 }
 
-/** Reading the label aloud, with the browser's own voice. */
-function useNarration(work:Work){
-  const [state,setState]=useState<'idle'|'speaking'|'unsupported'>('idle');
-  useEffect(()=>{
-    if(typeof window==='undefined'||!('speechSynthesis' in window))setState('unsupported');
-    return ()=>{if('speechSynthesis' in window)window.speechSynthesis.cancel();};
-  },[]);
-  const speak=()=>{
-    if(state==='unsupported')return;
-    const synth=window.speechSynthesis;
-    if(state==='speaking'){synth.cancel();setState('idle');return;}
-    const lines=[work.title,work.artist,work.date,work.medium,work.description,
-      work.note&&'個人筆記：'+work.note].filter(Boolean).join('。');
-    const said=new SpeechSynthesisUtterance(lines);
-    said.lang='zh-TW';said.rate=.95;
-    said.onend=()=>setState('idle');said.onerror=()=>setState('idle');
-    synth.cancel();synth.speak(said);setState('speaking');
-  };
-  return {state,speak};
-}
-
 /**
  * Works in the visitor's own collection that belong with this one: the same
  * artist first, then the same movement. Nothing from outside the collection —
@@ -264,15 +246,16 @@ function Section({title,children}:{title:string;children:React.ReactNode}){
   </section>;
 }
 
-export default function Focus({work,note,collection,onClose,onRelated,walkable}:{
-  work:Work;note?:string;collection:Catalog;onClose:()=>void;
+export default function Focus({work,note,collection,onClose,onRelated,onJournal,walkable,onSaved}:{
+  work:Work;note?:string;collection:Catalog;onClose:()=>void;onJournal?:(src:string)=>void;
+  /** The record was corrected here; omit and the panel only reads. */
+  onSaved?:(work:Work)=>void;
   /** Go to a related work: walk to it if it hangs in this room, otherwise open it. */
   onRelated:(id:WorkId)=>void;
   walkable:(id:WorkId)=>boolean;
 }){
   const close=useRef(onClose); close.current=onClose;
   const [asking,setAsking]=useState(false);
-  const narration=useNarration(work);
   useEffect(()=>{
     const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopPropagation();close.current();}};
     window.addEventListener('keydown',escape,true);
@@ -282,7 +265,7 @@ export default function Focus({work,note,collection,onClose,onRelated,walkable}:
   const related=relatedTo(work,collection);
   return <div className="focus" role="dialog" aria-modal="true" aria-label={work.title}>
     <div className="focus-stage">
-      <Canvas shadows dpr={[1,1.7]} camera={{position:[0,0,3.4],fov:46,near:.1,far:40}}
+      {readerItems(work).length>0?<MediaReader key={work.id} work={work} onJournal={onJournal}/>:<Canvas shadows dpr={[1,1.7]} camera={{position:[0,0,3.4],fov:46,near:.1,far:40}}
         gl={{antialias:true}} onCreated={({gl})=>{gl.toneMappingExposure=1;}}
         fallback={<div className="fallback">此瀏覽器無法開啟 3D 檢視。</div>}>
         <color attach="background" args={['#f1e5d8']}/>
@@ -296,7 +279,7 @@ export default function Focus({work,note,collection,onClose,onRelated,walkable}:
           <Wall/>
           {flat?<Painting work={work}/>:<Sculpture/>}
         </Suspense>
-      </Canvas>
+      </Canvas>}
       <Button variant="outline" className="quill absolute top-5 left-6 z-raised bg-background/80 text-foreground backdrop-blur" onClick={onClose}>
         <Icon name="arrow_back"/>返回展間
       </Button>
@@ -307,6 +290,7 @@ export default function Focus({work,note,collection,onClose,onRelated,walkable}:
         everything the AI drafts or answers. */}
     <aside className="quill flex shrink-0 grow-0 basis-[36%] min-w-card-sm max-w-card-xl flex-col border-l border-border bg-background text-foreground max-[900px]:max-w-none max-[900px]:min-w-0 max-[900px]:flex-1 max-[900px]:border-t max-[900px]:border-l-0">
       <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-[clamp(20px,3vw,40px)] pt-12 pb-6 max-[900px]:pt-6">
+        {work.image&&onJournal&&<Button className="self-start" variant="outline" onClick={()=>onJournal(work.image!)}>把作品加入手帳</Button>}
         <div className="flex flex-col gap-1">
           <h2 className="m-0 font-heading text-[clamp(30px,3vw,44px)] leading-heading">{work.title}</h2>
           {work.english&&<p className="m-0 font-heading text-base italic text-muted-foreground">{work.english}</p>}
@@ -314,7 +298,7 @@ export default function Focus({work,note,collection,onClose,onRelated,walkable}:
           <p className="m-0 text-sm text-muted-foreground">{[work.date,work.movement,work.medium].filter(Boolean).join('　·　')}</p>
         </div>
 
-        <Drafted key={work.id+'intro'} work={work} field="description" endpoint="/api/ai/introduce" reply="introduction"
+        <Drafted key={work.id+'intro'+(work.description??'')} work={work} field="description" endpoint="/api/ai/introduce" reply="introduction"
           initial={work.description} initialAi={Boolean(work.aiIntro)} empty="這件作品還沒有介紹。"
           ask="請 AI 補齊介紹" again="請 AI 重新撰寫介紹" save="保存這段介紹"/>
 
@@ -336,7 +320,11 @@ export default function Focus({work,note,collection,onClose,onRelated,walkable}:
             {/* The untouched upload is the photograph they took; there is no
                 second copy of it to keep in step. */}
             {work.original
-              ? <img src={work.original} alt="參觀時拍攝的照片" className="aspect-[4/3] w-2/5 max-w-menu shrink-0 rounded-lg object-cover"/>
+              ? <figure className="m-0 flex w-2/5 max-w-menu shrink-0 flex-col gap-1">
+                  <img src={work.original} alt="參觀時拍攝的照片" className="aspect-[4/3] w-full rounded-lg object-cover"/>
+                  {/* With the museum's picture on the wall, say which one this is. */}
+                  {work.credit&&<figcaption className="fraunces-caption text-xs text-muted-foreground italic">我拍的照片</figcaption>}
+                </figure>
               : <div className="grid aspect-[4/3] w-2/5 max-w-menu shrink-0 place-content-center rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground">尚未附上<br/>拍攝照片</div>}
           </div>
         </Section>
@@ -363,19 +351,19 @@ export default function Focus({work,note,collection,onClose,onRelated,walkable}:
           </ItemGroup>
         </Section></>}
 
+        {onSaved&&<><Separator/><Section title="編輯作品資料">
+          <WorkEditor work={work} onSaved={w=>{kept.delete(w.id+':description');onSaved(w);}}/>
+        </Section></>}
+
         {work.source&&<div><Button variant="link" className="px-0" render={<a href={work.source} target="_blank" rel="noreferrer"/>} nativeButton={false}>
           查看館藏資料<Icon name="open_in_new"/></Button></div>}
+        {/* The picture on the wall is the museum's; its licence asks for this line. */}
+        {work.credit&&<p className="fraunces-caption m-0 text-sm text-muted-foreground italic">{work.credit}</p>}
       </div>
 
       {asking&&<Ask work={work} onClose={()=>setAsking(false)}/>}
       <div className="flex gap-3 border-t border-border px-[clamp(20px,3vw,40px)] py-4">
         <AiButton className="flex-1" variant={asking?'secondary':'default'} onClick={()=>setAsking(a=>!a)}>詢問這件作品</AiButton>
-        <Button variant="outline" className="flex-1" onClick={narration.speak}
-          disabled={narration.state==='unsupported'}
-          title={narration.state==='unsupported'?'此瀏覽器不支援語音合成':undefined}>
-          <Icon name={narration.state==='speaking'?'stop':'mic'}/>
-          {narration.state==='speaking'?'停止語音':narration.state==='unsupported'?'語音導覽（不支援）':'語音導覽'}
-        </Button>
       </div>
     </aside>
   </div>;

@@ -22,6 +22,13 @@ export interface Check{
   qid?:string; url?:string;
   /** The holding museum's own picture of the work, to set beside the photo. */
   image?:string;
+  /**
+   * The same picture at a size worth hanging, when the visitor may show it in
+   * place of their photo: only on a confirmed check, and only from the Met's
+   * open access (CC0) or Wikimedia Commons (free licences). /api/works fetches
+   * it and works out the credit line itself.
+   */
+  full?:string;
   /** From the catalogue, when confirmed. */
   title?:string; english?:string; date?:string; museum?:string;
   artist?:string;
@@ -105,6 +112,27 @@ export function shares(title:string,label:string,rare?:Set<string>){
   return telling(title).some(w=>words.has(w)&&(!rare||rare.has(w)))?MATCH+.02:0;
 }
 
+/**
+ * Which of a list of catalogue records the AI's answer names, if any: the
+ * title alike, and where both sides name an artist, the same family name.
+ * Returns the index, or -1. Picking from a list is still a claim, so the
+ * caller compares the pictures before believing it.
+ */
+export function findListed(r:{title?:string;original_title?:string;artist?:string;artist_original?:string},
+  records:{title:string;artist:string}[]):number{
+  const titles=[r.original_title,r.title].map(t=>t?.trim()).filter((t):t is string=>!!t);
+  const said=normal([r.artist_original,r.artist].filter(Boolean).join(' '));
+  let best=-1, score=0;
+  records.forEach((rec,i)=>{
+    const s=Math.max(0,...titles.map(t=>likeness(rec.title,t)));
+    if(s<MATCH||s<=score)return;
+    const family=normal(rec.artist.split(/[,(]/)[0].trim().split(/\s+/).pop()??'');
+    if(rec.artist&&said&&family&&!said.includes(family))return;
+    best=i;score=s;
+  });
+  return best;
+}
+
 // ------------------------------------------------------------------- lookups
 
 interface Found{id:string;label:string;score:number}
@@ -182,14 +210,15 @@ async function worksByTitle(titles:string[]):Promise<Found[]>{
   return [...found.values()].sort((a,b)=>b.score-a.score);
 }
 
-interface Detail{id:string;title?:string;english?:string;date?:string;museum?:string;museumEn?:string}
+interface Detail{id:string;title?:string;english?:string;date?:string;museum?:string;museumEn?:string;image?:string;full?:string}
 /** Catalogue title, year and holding museum for a few works. */
 async function details(ids:string[]):Promise<Detail[]>{
-  const rows=await sparql(`SELECT ?w ?tw ?en ?inception ?collLabel ?collEn WHERE {
+  const rows=await sparql(`SELECT ?w ?tw ?en ?inception ?collLabel ?collEn ?img WHERE {
     VALUES ?w { ${ids.slice(0,30).map(i=>'wd:'+i).join(' ')} }
     OPTIONAL { ?w rdfs:label ?tw FILTER(LANG(?tw) IN ("zh-tw","zh-hant","zh-hk")) }
     OPTIONAL { ?w rdfs:label ?en FILTER(LANG(?en)="en") }
     OPTIONAL { ?w wdt:P571 ?inception }
+    OPTIONAL { ?w wdt:P18 ?img }
     OPTIONAL { ?w wdt:P195 ?coll . OPTIONAL { ?coll rdfs:label ?collEn FILTER(LANG(?collEn)="en") } }
     SERVICE wikibase:label { bd:serviceParam wikibase:language "zh-tw,zh-hant,zh-hk,en". ?coll rdfs:label ?collLabel. } }`);
   const out=new Map<string,Detail>();
@@ -201,6 +230,9 @@ async function details(ids:string[]):Promise<Detail[]>{
     // A collection label that is still a bare Q-number has no name in these languages.
     if(r.collLabel&&!/^Q\d+$/.test(r.collLabel.value))d.museum??=r.collLabel.value;
     d.museumEn??=r.collEn?.value;
+    // Commons serves any size of the picture; the comparison needs no more than this.
+    d.image??=r.img&&r.img.value.replace(/^http:/,'https:')+'?width=1024';
+    d.full??=r.img&&r.img.value.replace(/^http:/,'https:')+'?width=2048';
     out.set(id,d);
   }
   return ids.map(id=>out.get(id)).filter((d):d is Detail=>!!d);
@@ -240,13 +272,18 @@ export async function verify(r:Recognition,hint:{museum?:string}={}):Promise<Che
     const who=r.artist?.trim()||artist?.label;
     if(!pick){
       const n=Math.max(info.length,top.length);
-      return {status:'ambiguous',matches:n,artist:artist?.label,
+      // One work of that title and no artist to compare: still ambiguous, but its
+      // picture is worth showing beside the photo, for the visitor to judge.
+      const only=n===1&&info[0]?{qid:info[0].id,url:`https://www.wikidata.org/wiki/${info[0].id}`,
+        ...(info[0].image?{image:info[0].image}:{}),...(info[0].full?{full:info[0].full}:{})}:{};
+      return {status:'ambiguous',matches:n,artist:artist?.label,...only,
         note:artist?`Wikidata 裡「${who}」有 ${n} 件同名或相近的作品（系列作），請確認是收藏在哪裡的那一件。`
           :n===1?`Wikidata 有一件同名作品${info[0]?.museum??info[0]?.museumEn?`（收藏於 ${info[0].museum??info[0].museumEn}）`:''}，但沒有作者可比對，無法確定就是這件，請確認。`
           :`Wikidata 裡有 ${n} 件同名作品，無法確定是哪一件，請確認收藏館。`};
     }
     return {status:'confirmed',qid:pick.id,url:`https://www.wikidata.org/wiki/${pick.id}`,artist:artist?.label,
       title:pick.title,english:pick.english,date:pick.date,museum:pick.museum??pick.museumEn,
+      ...(pick.image?{image:pick.image}:{}),...(pick.full?{full:pick.full}:{}),
       note:`已在 Wikidata 核對（${pick.id}）${pick.museum??pick.museumEn?`，收藏於 ${pick.museum??pick.museumEn}`:''}。`};
   }catch(error){
     if(process.env.MUSEO_DEBUG)console.error('verify',error);

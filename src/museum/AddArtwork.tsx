@@ -14,13 +14,15 @@
 // visitor's to fill.
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import SiteHeader from './SiteHeader';
+import QuickCapture from './QuickCapture';
 import {Button} from '@/components/ui/button';
 import {Icon} from '@/components/ui/icon';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import {NativeSelect,NativeSelectOption} from '@/components/ui/native-select';
 import {Card,CardContent,CardDescription,CardFooter,CardHeader,CardTitle} from '@/components/ui/card';
-import {Field,FieldDescription,FieldGroup,FieldLabel} from '@/components/ui/field';
+import {Field,FieldContent,FieldDescription,FieldGroup,FieldLabel} from '@/components/ui/field';
+import {Checkbox} from '@/components/ui/checkbox';
 import {Alert,AlertAction,AlertDescription,AlertTitle} from '@/components/ui/alert';
 import {Progress} from '@/components/ui/progress';
 import {Separator} from '@/components/ui/separator';
@@ -32,6 +34,7 @@ import {Breadcrumb,BreadcrumbItem,BreadcrumbLink,BreadcrumbList,BreadcrumbPage,B
 import {categories,UNFILED,type Catalog,type Work} from './collection';
 import type {Recognition} from '@/server/ai';
 import type {Check} from '@/server/verify';
+import {BLURRY,sharpness} from './sharpness';
 
 type Step=0|1|2;
 const steps=['選擇照片','確認資料','加入收藏'];
@@ -59,6 +62,10 @@ interface Item{
   touched:FieldKey[];
   /** The introduction began as an AI draft. */
   aiIntro:boolean;
+  /** Hang the museum's open picture (check.full) instead of the photo, which is kept. */
+  official?:boolean;
+  /** The photo measured as blurry (see sharpness.ts). */
+  blurry?:boolean;
   writing?:boolean;
   save:'no'|'saving'|'saved'|'failed'; saveError?:string; saved?:Work;
 }
@@ -151,6 +158,28 @@ export default function AddArtwork({collection,rooms}:{
     return next;
   },[]);
 
+  /**
+   * The introduction, written by a free model once the paid recognition has
+   * named the work (or failed to: then it describes what the photo shows).
+   * Anything the visitor typed in the meantime is left alone.
+   */
+  const draft=useCallback(async(key:string,r:Recognition)=>{
+    const it=live.current.find(x=>x.key===key);
+    if(!it||it.touched.includes('description'))return;
+    patch(key,()=>({writing:true}));
+    try{
+      const body=new FormData();
+      body.set('image',await forReading(it.file),'photo.jpg');
+      const known={title:r.title,english:r.original_title,artist:r.artist,date:r.date,movement:r.movement,medium:r.medium,museum:r.museum||sharedNow.current.museum};
+      for(const [k,v] of Object.entries(known))body.set(k,v??'');
+      body.set('exhibition',sharedNow.current.exhibition);
+      const data=await (await fetch('/api/ai/introduce',{method:'POST',body})).json().catch(()=>({ok:false}));
+      patch(key,cur=>data.ok&&!cur.touched.includes('description')
+        ?{writing:false,aiIntro:true,fields:{...cur.fields,description:data.introduction}}
+        :{writing:false,...(data.ok?{}:{aiError:data.error||'介紹暫時無法撰寫，可稍後按「AI 撰寫介紹」。'})});
+    }catch{patch(key,()=>({writing:false}));}
+  },[patch]);
+
   /** Read one photo. Called by the pump, never more than PARALLEL at a time. */
   const read=useCallback(async(key:string)=>{
     const it=live.current.find(x=>x.key===key);if(!it)return;
@@ -174,6 +203,7 @@ export default function AddArtwork({collection,rooms}:{
         }),
         aiIntro:cur.touched.includes('description')?cur.aiIntro:Boolean(r.introduction),
         check:data.check??(r.title||r.original_title?'checking':undefined)}));
+      void draft(key,r);
       // A match by picture against the Met's collection arrives already
       // checked: the record is the museum's own. Nothing more to ask.
       if(data.check)return;
@@ -196,7 +226,7 @@ export default function AddArtwork({collection,rooms}:{
           }):cur.fields}));
       })();
     }catch{patch(key,()=>({ai:'failed',aiError:'連線中斷，請重試。'}));}
-  },[fill,patch]);
+  },[fill,patch,draft]);
 
   // The pump: whenever something is waiting and there is room, start it.
   useEffect(()=>{
@@ -229,9 +259,11 @@ export default function AddArtwork({collection,rooms}:{
     setRejected(bad);
     if(!added.length)return;
     setItems(cur=>[...cur,...added]);
+    // Measured here, in the browser, and only ever a hint: nothing is refused.
+    for(const it of added)sharpness(it.file).then(v=>{if(v!==null&&v<BLURRY)patch(it.key,()=>({blurry:true}));});
     setSelected(s=>s??added[0].key);
     setStep(1);
-  },[aiReady,collection]);
+  },[aiReady,collection,patch]);
 
   const current=items.find(it=>it.key===selected)??items[0];
   const edit=(key:FieldKey,value:string)=>{
@@ -276,6 +308,9 @@ export default function AddArtwork({collection,rooms}:{
     body.set('image',it.file);
     for(const [k,v] of Object.entries(it.fields))body.set(k,String(v));
     body.set('aiIntro',it.aiIntro?'1':'0');
+    const check=it.check!=='checking'&&it.check?.status==='confirmed'?it.check:undefined;
+    if(check?.url)body.set('source',check.url);
+    if(it.official&&check?.full)body.set('official',check.full);
     body.set('exhibition',sharedNow.current.exhibition);
     body.set('visited',sharedNow.current.visited);
     body.set('place',sharedNow.current.place);
@@ -352,7 +387,7 @@ export default function AddArtwork({collection,rooms}:{
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex flex-col gap-1">
             <h1 className="fraunces-text m-0 font-heading text-3xl">把一段記憶帶進你的博物館</h1>
-            <p className="m-0 text-sm text-muted-foreground">一次上傳多張現場拍下的照片，AI 會辨識作品並草擬介紹，你再逐一確認。</p>
+            <p className="m-0 text-sm text-muted-foreground">現場拍一張直接收藏，也可以批次上傳照片，逐件確認辨識資料。</p>
           </div>
           <ol aria-label="新增流程" className="flex min-w-[min(100%,420px)] items-center gap-2">
             {steps.map((label,i)=>{
@@ -370,6 +405,7 @@ export default function AddArtwork({collection,rooms}:{
         </div>
       </div>
 
+      <div id="capture" hidden={step!==0}><QuickCapture/></div>
       {aiReady===false&&step<2&&<Alert>
         <Icon name="info"/>
         <AlertTitle>AI 服務尚未設定</AlertTitle>
@@ -387,7 +423,7 @@ export default function AddArtwork({collection,rooms}:{
 
       {step===0&&<Card className="mx-auto w-full max-w-thread">
         <CardHeader>
-          <CardTitle>選擇照片</CardTitle>
+          <CardTitle>上傳與辨識照片</CardTitle>
           <CardDescription>可一次選取多張 · JPEG、PNG 或 WebP · 單張最多 24 MB · 一次最多 {MOST} 張</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -397,7 +433,7 @@ export default function AddArtwork({collection,rooms}:{
             <span className="text-sm font-medium text-foreground">把照片拖曳到這裡，或點一下選擇照片</span>
             <span className="text-xs text-muted-foreground">照片只會存進你自己的收藏庫。</span>
           </button>
-          {camera&&<Button variant="outline" size="lg" onClick={()=>shooter.current?.click()}>用相機拍一張</Button>}
+          {camera&&<Button variant="outline" size="lg" onClick={()=>shooter.current?.click()}>拍照並辨識</Button>}
         </CardContent>
       </Card>}
 
@@ -461,6 +497,10 @@ export default function AddArtwork({collection,rooms}:{
             <form className="grid min-w-0 gap-6 p-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]" onSubmit={e=>e.preventDefault()}>
               <figure className="flex flex-col gap-2">
                 <img src={current.preview} alt="上傳的照片" className="max-h-frame-sm w-full rounded-lg bg-muted object-contain"/>
+                {current.blurry&&<p className="m-0 flex items-start gap-2 text-sm">
+                  <Icon name="warning" className="mt-0.5 shrink-0 text-warning"/>
+                  <span>這張照片有點模糊，辨識和展示效果可能較差。可以的話再拍一張清楚的{current.check&&current.check!=='checking'&&current.check.full?'，或在下方改用館方照片':''}。</span>
+                </p>}
                 <figcaption className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span className="truncate" title={current.file.name}>{current.file.name}</span>
                   <Button type="button" variant="ghost" size="sm" onClick={()=>remove(current.key)} disabled={current.save==='saving'}>
@@ -497,6 +537,15 @@ export default function AddArtwork({collection,rooms}:{
                           <img src={current.check.image} alt="館方照片" className="h-area-sm w-auto rounded-lg bg-card object-contain ring-1 ring-foreground/10"/>
                           <figcaption className="fraunces-caption text-sm text-muted-foreground italic">館方照片，請和你拍的對照一下</figcaption>
                         </figure>}
+                        {current.check&&current.check!=='checking'&&current.check.status==='confirmed'&&current.check.full&&
+                          <Field orientation="horizontal">
+                            <Checkbox id="it-official" checked={Boolean(current.official)}
+                              onCheckedChange={on=>patch(current.key,()=>({official:on===true}))} disabled={current.save==='saving'||current.save==='saved'}/>
+                            <FieldContent>
+                              <FieldLabel htmlFor="it-official">展示時改用館方照片</FieldLabel>
+                              <FieldDescription>確認是同一件作品再勾選。你拍的照片會保留在作品的「我的參觀」裡，館方照片的來源會標在作品資料下方。</FieldDescription>
+                            </FieldContent>
+                          </Field>}
                       </>
                     : current.ai==='failed'
                     ? <div className="flex flex-wrap items-center gap-2"><Icon name="error" className="text-destructive"/>{current.aiError}
@@ -519,7 +568,7 @@ export default function AddArtwork({collection,rooms}:{
                     <NativeSelect id="it-kind" className="w-full" value={current.fields.kind} onChange={e=>edit('kind',e.target.value)}>
                       <NativeSelectOption value="flat">畫作／平面作品</NativeSelectOption>
                       <NativeSelectOption value="sculpture">雕塑／立體作品</NativeSelectOption>
-                    </NativeSelect></Field>
+                    </NativeSelect>{current.fields.kind==='sculpture'&&<FieldDescription>收藏後先展示照片。可在作品資料匯入館方模型，或選擇以 Tripo 生成。</FieldDescription>}</Field>
                 </div>
 
                 <Field>

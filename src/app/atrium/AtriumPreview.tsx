@@ -13,12 +13,12 @@ type View = { name: string; image: string; eye: Triple; target: Triple; lens: nu
 
 const views: View[] = [
   { name: '入口', image: 'entry', eye: [-0.12, 2.35, 18.65], target: [-0.3, 4.30, -1.5], lens: 23 },
-  { name: '維納斯', image: 'venus', eye: [3.95, 4.83, -13.75], target: [1.65, 4.54, -18.795], lens: 15.5 },
+  { name: '維納斯', image: 'venus', eye: [4.29, 5.20, -12.90], target: [1.65, 5.04, -18.795], lens: 15.5 },
   { name: '魔方', image: 'cube', eye: [0.75, 2.35, 9.65], target: [-0.25, 3.227, 0.88], lens: 31 },
   { name: '曲梯', image: 'stair', eye: [-2.40, 2.17, 10.9], target: [-0.62, 3.45, -2.5], lens: 19 },
   { name: '花藤', image: 'flowers', eye: [-2.10, 1.88, 7.75], target: [-5.67, 1.63, 3.85], lens: 34 },
   { name: '二樓', image: 'balcony', eye: [-5.10, 4.24, 6.7], target: [-7.25, 5.18, -1.30], lens: 22 },
-  { name: '展望台', image: 'terrace', eye: [1.6, 4.85, -14.1], target: [1.70, 4.44, -20.04], lens: 12.5 },
+  { name: '展望台', image: 'terrace', eye: [1.59, 5.18, -13.25], target: [1.70, 4.94, -20.04], lens: 12.5 },
   { name: '窗邊', image: 'window', eye: [4.50, 2.05, 10.7], target: [-2.17, 3.22, -2.26], lens: 21 },
   { name: '回望', image: 'reverse', eye: [-0.27, 3.13, -14.17], target: [-0.2, 3.28, 2.8], lens: 20 },
 ];

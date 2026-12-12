@@ -1,3 +1,5 @@
+import {closedRoomDoors,templateParts,transformPartPoint,type PartEdit} from './templateParts.ts';
+import {blocked,entryPose,plot,type Point,type Blueprint,type RoomMusic} from './freeBuild.ts';
 import {galleryDesign,type GalleryTemplate} from './galleryDesign.ts';
 import {footprint,eyeHeight,type Bounds,type BoxSpec} from './room.ts';
 import {arcReach,benchSection} from './sweep.ts';
@@ -9,9 +11,13 @@ export type Floor = 1|2;
 // A gallery presents one museum, or one exhibition within it — the division
 // the visitor collected by. `name` is what the signage shows.
 export interface GalleryRoom {
+  presentations?:import('./presentations.ts').Presentation[];
   id:string; name:string; floor:Floor; template?:GalleryTemplate; museum?:string; exhibition?:string;
   /** Shown at the hall but not yet built, and so not enterable. */
   placeholder?:boolean;
+  blueprint?:Blueprint;
+  arrangement?:PartEdit[];
+  music?:RoomMusic;
   /** One line beside the entrance. */
   blurb?:string;
 }
@@ -180,7 +186,8 @@ export const space={width:26,depth:20,height:7.4,gap:120};
 export function suites(rooms:GalleryRoom[]){
   return rooms.map((room,index)=>{
     const originX=space.gap*(index+2), originZ=space.gap*(index%3);
-    const design=galleryDesign(room.template);
+    const template=galleryDesign(room.template);
+    const design=room.blueprint?{...template,...plot,model:"custom",fixtures:[]}:template;
     return {...room,design,base:0,
       minX:originX,maxX:originX+design.width,
       minZ:originZ,maxZ:originZ+design.depth};
@@ -510,6 +517,7 @@ export interface Portal {
   x:number; z:number; base:number; yaw:number; width:number; height:number;
   /** False for an entrance that is shown but not yet built. */
   open:boolean;
+  contactDepth?:number;
   blurb?:string;
 }
 export function portals(rooms:GalleryRoom[]):Portal[]{
@@ -519,12 +527,28 @@ export function portals(rooms:GalleryRoom[]):Portal[]{
   }));
 }
 
+function customDoor(g:Suite){
+  const plan=g.blueprint!,e=plan.entry,{p,yaw}=entryPose(plan);
+  const opening='wall' in e?plan.walls.find(w=>w.id===e.wall)?.opening:undefined;
+  return {x:g.minX+p[0],z:g.minZ+p[1],yaw:yaw+Math.PI,width:opening?.width??1.45,contactDepth:.65};
+}
+function customArrival(g:Suite){
+  const {spawn,yaw}=entryPose(g.blueprint!);
+  return {at:[g.minX+spawn[0],g.base,g.minZ+spawn[1]] as Vec3,yaw};
+}
 /** The way back. Every detached space has one on its entry wall. */
+export function templateDoor(g:Suite){
+  const original={x:g.maxX-.22,z:(g.minZ+g.maxZ)/2,yaw:-Math.PI/2,width:1.45,height:2.57};
+  if(!g.arrangement?.length)return original;
+  const door=templateParts(g).find(p=>p.definition.door);
+  if(!door)return original;
+  const at=transformPartPoint(door,[door.definition.p[0]-.15,door.definition.p[1],door.definition.p[2]]);
+  return {x:(g.minX+g.maxX)/2+at[0],z:(g.minZ+g.maxZ)/2+at[2],yaw:original.yaw+door.angle*Math.PI/180,width:1.45*door.scale[2],height:2.57*door.scale[1]};
+}
 export function returnPortals(rooms:GalleryRoom[]):Portal[]{
   return suites(rooms).map(g=>({
     id:g.id,name:'返回幻境大廳',floor:1,base:g.base,open:true,
-    x:g.maxX-.22, z:(g.minZ+g.maxZ)/2, yaw:-Math.PI/2,
-    width:1.45, height:2.57,
+    ...(g.blueprint?{height:2.57,...customDoor(g)}:templateDoor(g)),
   }));
 }
 
@@ -541,6 +565,10 @@ export function destinations(rooms:GalleryRoom[]):Destination[]{
   const rows:Destination[]=suites(rooms).map(g=>({
     id:g.id,name:g.name,floor:g.floor,blurb:g.blurb,ready:!g.placeholder,
     at:[g.maxX-2.65,g.base,(g.minZ+g.maxZ)/2+.68] as Vec3,yaw:Math.PI/2,
+    ...(g.blueprint?customArrival(g):g.arrangement?.length?(()=>{
+      const d=templateDoor(g);
+      return {at:[Math.max(g.minX+.35,Math.min(g.maxX-.35,d.x+2.45*Math.sin(d.yaw))),g.base,Math.max(g.minZ+.35,Math.min(g.maxZ-.35,d.z+2.45*Math.cos(d.yaw)))] as Vec3,yaw:d.yaw+Math.PI};
+    })():{}),
   }));
   return [hub,...rows];
 }
@@ -594,11 +622,56 @@ function wallZ(z:number,start:number,end:number,base:number,top:number){
 export interface Obstacle extends Bounds {
   bottom:number; top:number;
   cx?:number; cz?:number; radius?:number;
+  oriented?:{x:number;z:number;hw:number;hd:number;cos:number;sin:number};
+}
+type TemplateFloor={room:string;points:Point[];height:number;bounds:Bounds};
+function templateNavigation(g:Suite,stands:ReadonlySet<string>){
+  const cx=(g.minX+g.maxX)/2,cz=(g.minZ+g.maxZ)/2;
+  const solids:Obstacle[]=[],floors:TemplateFloor[]=[];
+  function solid(x:number,z:number,w:number,d:number,angle:number,bottom:number,top:number){
+    const cos=Math.cos(angle),sin=Math.sin(angle),hw=w/2,hd=d/2;
+    const ex=Math.abs(cos)*hw+Math.abs(sin)*hd,ez=Math.abs(sin)*hw+Math.abs(cos)*hd;
+    solids.push({minX:x-ex,maxX:x+ex,minZ:z-ez,maxZ:z+ez,bottom,top,oriented:{x,z,hw,hd,cos,sin}});
+  }
+  for(const part of templateParts(g)){
+    const def=part.definition,[x,y,z]=part.p;
+    const top=g.base+y+def.size[1]*part.scale[1]/2,bottom=2*(g.base+y)-top;
+    function world(u:number,v:number):Point{
+      const [a,,b]=transformPartPoint(part,[u,def.p[1],v]);return [cx+a,cz+b];
+    }
+    if(def.floor){
+      const points=def.floor.map(([u,v])=>world(u,v)),xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
+      floors.push({room:g.id,points,height:g.base+y-def.p[1],bounds:{minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs)}});
+    }
+    for(const [a,b,c,d] of def.edges??[]){
+      const [u,v]=world(a,b),[j,k]=world(c,d);
+      solid((u+j)/2,(v+k)/2,Math.hypot(j-u,k-v),.08,Math.atan2(v-k,j-u),bottom,top);
+    }
+    if(def.solid||def.fixture!==undefined||def.category==='座椅'||(def.virtual&&def.slot==='stand'&&(stands.has(g.id)||stands.has(g.id+'-'+part.id)))){
+      solid(cx+x,cz+z,def.size[0]*part.scale[0],def.size[2]*part.scale[2],part.angle*Math.PI/180,bottom,top);
+    }
+  }
+  return {solids,floors};
+}
+function onTemplateFloor(f:TemplateFloor,x:number,z:number){
+  if(!contains(f.bounds,x,z))return false;
+  return f.points.every(([a,b],i)=>{
+    const [c,d]=f.points[(i+1)%f.points.length];return (c-a)*(z-b)-(d-b)*(x-a)>=-.00001;
+  });
+}
+export function galleryAt(plan:Building,x:number,z:number){
+  const floor=plan.templateFloors.find(f=>onTemplateFloor(f,x,z));
+  return (floor&&plan.galleries.find(g=>g.id===floor.room))||plan.galleries.find(g=>contains(g,x,z));
 }
 export function museumPlan(rooms:GalleryRoom[], displayedStands: ReadonlySet<string> = new Set()){
   const hall=hallOf(rooms), galleries=suites(rooms).filter(g=>!g.placeholder);
+  // Template objects collide where their own edges say, in a template room
+  // that has been rearranged and in any room built on a blueprint.
+  const edited=galleries.filter(g=>g.arrangement?.length||(g.blueprint&&templateParts(g).length)).map(g=>templateNavigation(g,displayedStands));
+  const closedDoors=new Map(galleries.filter(g=>g.blueprint).map(g=>[g.id,closedRoomDoors(g.blueprint!,templateParts(g))]));
   const walls:BoxSpec[]=[];
   for(const g of galleries){
+    if(g.blueprint||g.arrangement?.length)continue;
     const top=g.base+g.design.height, gap=returnPortals(rooms).find(p=>p.id===g.id)!;
     walls.push(
       wallZ(g.minZ,g.minX,g.maxX,g.base,top),
@@ -611,6 +684,7 @@ export function museumPlan(rooms:GalleryRoom[], displayedStands: ReadonlySet<str
   // The plinth stands where the stand slot puts the sculpture, so the block you
   // bump into is the block you can see.
   const pedestals=galleries.flatMap(g=>{
+    if(g.blueprint||g.arrangement?.length)return [];
     const cx=(g.minX+g.maxX)/2,cz=(g.minZ+g.maxZ)/2;
     const solids=g.design.fixtures.map(f=>box(cx+f.x,g.base+f.h/2,cz+f.z,f.w,f.h,f.d));
     if(displayedStands.has(g.id)&&g.design.model!=='oval'){
@@ -636,7 +710,7 @@ export function museumPlan(rooms:GalleryRoom[], displayedStands: ReadonlySet<str
     seat.radius*1.5,seat.seat,seat.radius*1.5));
   const obstacles:Obstacle[]=[...[...walls,...pedestals,...stands].map(b=>({
     ...footprint(b),bottom:b.center[1]-b.size[1]/2,top:b.center[1]+b.size[1]/2,
-  })),...screenBoxes,
+  })),...screenBoxes,...edited.flatMap(n=>n.solids),
     // The dais. Too tall to step onto and nothing is meant to stand on it,
     // so it is walked around rather than over — and it is ROUND, which a
     // box cannot say: squared off to its diameter it stops the visitor a
@@ -646,7 +720,7 @@ export function museumPlan(rooms:GalleryRoom[], displayedStands: ReadonlySet<str
      minZ:hall.cz-daisRadius,maxZ:hall.cz+daisRadius,
      bottom:hall.base,top:hall.base+daisHeight,
      cx:hall.cx,cz:hall.cz,radius:daisRadius}];
-  return {hall,galleries,walls,obstacles,stair:hallStair(rooms)};
+  return {hall,galleries,walls,obstacles,closedDoors,templateFloors:edited.flatMap(n=>n.floors),stair:hallStair(rooms)};
 }
 export type Building=ReturnType<typeof museumPlan>;
 
@@ -748,7 +822,11 @@ const since=(a:number,from:number)=>{
  * visitor's feet are, and that is not a property of the point.
  */
 export function surfaces(x:number,z:number,plan:Building):number[]{
-  const g=plan.galleries.find(r=>contains(r,x,z));
+  const floors=plan.templateFloors.filter(f=>onTemplateFloor(f,x,z));
+  if(floors.length)return floors.map(f=>f.height);
+  // A blueprint room's whole plot is floor; its walls, drawn or template, are
+  // what keep a visitor in.
+  const g=plan.galleries.find(r=>(r.blueprint||!r.arrangement?.length)&&contains(r,x,z));
   if(g){
     if(g.design.model==='oval'){
       const cx=(g.minX+g.maxX)/2,cz=(g.minZ+g.maxZ)/2;
@@ -811,11 +889,39 @@ export function ground(x:number,z:number,plan:Building,from?:number):number|null
  * two files these numbers could drift apart and the staircase would quietly
  * become a wall.
  */
-export const walkSpeed=3.7;
-/** The longest frame the walk will honour, so a hitch is not a leap. */
-export const walkSlice=.05;
+export const walkSpeed=6.5;
+/** Each collision check advances at most one 15 cm atrium floor cell. */
+export const walkSlice=.15/walkSpeed;
 /** The tallest step the walk will take in one go. */
 export const walkRise=.20;
+
+/** Integrate one control axis, including the time spent at full speed. */
+function rampAxis(value:number,target:number,dt:number){
+  const difference=target-value;
+  const rate=target===0?20:9;
+  const ramp=Math.min(dt,Math.abs(difference)/rate);
+  const next=ramp<dt?target:value+Math.sign(difference)*rate*ramp;
+  return {next,travel:(value+next)*.5*ramp+target*(dt-ramp)};
+}
+
+export function advanceWalk(motion:{forward:number;turn:number},forward:number,turn:number,
+  yaw:number,delta:number,move:(dx:number,dz:number)=>void){
+  // Limit catch-up after a stalled frame, then check the floor along the arc.
+  const dt=Math.min(delta,.125);
+  const steps=Math.ceil(dt/walkSlice);
+  for(let i=0;i<steps;i++){
+    const stride=rampAxis(motion.forward,forward,dt/steps);
+    const steer=rampAxis(motion.turn,turn,dt/steps);
+    motion.forward=stride.next;
+    motion.turn=steer.next;
+    const angle=steer.travel*1.55;
+    const heading=yaw+angle*.5;
+    const distance=stride.travel*walkSpeed;
+    if(distance)move(-Math.sin(heading)*distance,-Math.cos(heading)*distance);
+    yaw+=angle;
+  }
+  return yaw;
+}
 
 export function walkStep(p:{x:number;y:number;z:number},dx:number,dz:number,plan:Building){
   // Separate axis steps allow sliding along a wall, and along the rim of the
@@ -826,9 +932,16 @@ export function walkStep(p:{x:number;y:number;z:number},dx:number,dz:number,plan
     const x=p.x+(axis==='x'?step:0),z=p.z+(axis==='z'?step:0);
     const y=ground(x,z,plan,p.y);
     if(y===null||Math.abs(p.y-y)>walkRise)continue;
+    const room=plan.galleries.find(g=>g.blueprint&&contains(g,x,z));
+    if(room?.blueprint&&blocked(room.blueprint,[x-room.minX,z-room.minZ],plan.closedDoors.get(room.id)))continue;
     if(plan.obstacles.some(b=>{
       if(!(b.top>y+.12&&b.bottom<y+1.8))return false;
       // A round thing is tested round. Everything else is its box.
+      if(b.oriented){
+        if(x<b.minX-.26||x>b.maxX+.26||z<b.minZ-.26||z>b.maxZ+.26)return false;
+        const o=b.oriented,dx=x-o.x,dz=z-o.z;
+        return Math.abs(dx*o.cos-dz*o.sin)<o.hw+.26&&Math.abs(dx*o.sin+dz*o.cos)<o.hd+.26;
+      }
       return b.radius!==undefined
         ? Math.hypot(x-b.cx!,z-b.cz!)<b.radius+.26
         : x>b.minX-.26&&x<b.maxX+.26&&z>b.minZ-.26&&z<b.maxZ+.26;

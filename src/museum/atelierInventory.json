@@ -1,0 +1,130 @@
+[
+  {
+    "id": "atelier-banquette",
+    "label": "孔雀綠滾邊長凳",
+    "category": "座椅",
+    "p": [
+      0,
+      0.25345,
+      0
+    ],
+    "size": [
+      2.1614,
+      0.50691,
+      0.76425
+    ],
+    "solid": true
+  },
+  {
+    "id": "atelier-vitrine",
+    "label": "黃銅拱頂典藏櫃",
+    "category": "展示設備",
+    "p": [
+      0,
+      0.6665,
+      0
+    ],
+    "size": [
+      1.08,
+      1.333,
+      0.581
+    ],
+    "solid": true
+  },
+  {
+    "id": "atelier-folio",
+    "label": "橡木圖錄閱覽架",
+    "category": "展示設備",
+    "p": [
+      0,
+      0.5879,
+      0
+    ],
+    "size": [
+      0.86,
+      1.17579,
+      0.53481
+    ],
+    "solid": true
+  },
+  {
+    "id": "atelier-screen",
+    "label": "扇影三折屏風",
+    "category": "裝飾",
+    "p": [
+      0,
+      0.9015,
+      0
+    ],
+    "size": [
+      1.77306,
+      1.803,
+      0.44205
+    ],
+    "solid": true
+  },
+  {
+    "id": "atelier-lamp",
+    "label": "乳白花苞立燈",
+    "category": "燈具",
+    "p": [
+      0,
+      1.006,
+      0
+    ],
+    "size": [
+      0.492,
+      2.012,
+      0.492
+    ],
+    "solid": true
+  },
+  {
+    "id": "atelier-celadon",
+    "label": "雙耳稜紋青瓷瓶",
+    "category": "展品",
+    "p": [
+      0,
+      0.399,
+      0
+    ],
+    "size": [
+      0.5191,
+      0.798,
+      0.5191
+    ],
+    "solid": true
+  },
+  {
+    "id": "atelier-sphere",
+    "label": "黃銅渾天儀",
+    "category": "展品",
+    "p": [
+      0,
+      0.52844,
+      0
+    ],
+    "size": [
+      0.7583,
+      1.05689,
+      0.68717
+    ],
+    "solid": true
+  },
+  {
+    "id": "atelier-wave",
+    "label": "潮隙・鏤空青銅雕塑",
+    "category": "展品",
+    "p": [
+      0,
+      0.59739,
+      0
+    ],
+    "size": [
+      0.60597,
+      1.19478,
+      0.90372
+    ],
+    "solid": true
+  }
+]

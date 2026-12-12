@@ -33,8 +33,15 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    ".next-claude-build/types/**/*.ts",
+    ".next-claude/types/**/*.ts",
+    ".next-claude3100/types/**/*.ts",
+    ".next-claude3200/types/**/*.ts",
+    ".next-claude3300/types/**/*.ts",
+    ".next-museo-hall/types/**/*.ts",
     ".next/types/**/*.ts",
-    "next-env.d.ts"
+    "next-env.d.ts",
+    ".next-public/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

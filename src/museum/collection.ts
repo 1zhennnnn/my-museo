@@ -1,8 +1,15 @@
 export type WorkId = string;
 export type Vec3 = [number, number, number];
 export interface Work {
+  media?:import('./exhibitMedia.ts').ExhibitMedia[];
   id: WorkId; title: string; english: string; artist: string; date: string;
   kind?:'flat'|'sculpture'; original?:string; medium: string; description: string; image?: string; aspect?: number; source?: string;
+  /**
+   * Set when `image` is the museum's own open picture rather than the
+   * visitor's photo (which `original` still holds): where it came from and
+   * under what licence, shown wherever the picture is.
+   */
+  credit?: string;
   /** Where the visitor saw it. A work may have a museum with no exhibition. */
   museum?: string; exhibition?: string;
   /** The visitor's own note, never written by anything but them. */

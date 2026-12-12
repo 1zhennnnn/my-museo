@@ -5,7 +5,7 @@
 //   npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {likeness,normal} from './verify.ts';
+import {findListed,likeness,normal} from './verify.ts';
 
 test('normal() drops accents, case, punctuation and a leading article', ()=>{
   assert.equal(normal('La Montagne Sainte-Victoire'),'montagnesaintevictoire');
@@ -30,4 +30,20 @@ test('a telling word finds the same work under another spelling', async()=>{
   const {shares}=await import('./verify.ts');
   assert.ok(shares('The Jester Calabacillas','El bufón Calabacillas (1626-1633)')>=.78);
   assert.equal(shares('Portrait of a Young Woman','Portrait of a Young Man'),0);
+});
+
+test('findListed() finds the lead the AI named, and only when the artist agrees', ()=>{
+  const leads=[
+    {title:'Spinario (boy pulling a thorn from his foot)',artist:'Antico (Pier Jacopo Alari Bonacolsi)'},
+    {title:'The Companions of Rinaldo',artist:'Nicolas Poussin'},
+    {title:'Marble statue of a lion',artist:''},
+  ];
+  assert.equal(findListed({original_title:'The Companions of Rinaldo',artist_original:'Nicolas Poussin'},leads),1);
+  // The model's own wording of the title still counts.
+  assert.equal(findListed({original_title:'Companions of Rinaldo',artist:'尼古拉．普桑',artist_original:'Poussin'},leads),1);
+  // Same title, another artist: not that lead.
+  assert.equal(findListed({original_title:'The Companions of Rinaldo',artist_original:'Jacques-Louis David'},leads),-1);
+  // An anonymous object is matched by its title alone.
+  assert.equal(findListed({original_title:'Marble Statue of a Lion'},leads),2);
+  assert.equal(findListed({original_title:'The Thinker',artist_original:'Auguste Rodin'},leads),-1);
 });

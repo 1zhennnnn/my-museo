@@ -9,11 +9,19 @@
 //
 // `tone="overlay"` is for the hall, where the bar floats over the 3D scene and
 // takes its ink from the scene (see .museo-nav in pages.css), not from paper.
+//
+// On a phone the four places do not fit beside the name, so they move into a
+// Quill `sheet` behind a menu button, with the account and signing out.
+import {useState} from 'react';
 import Logo from './Logo';
+import {signOut,useAccount} from './account';
 import {Icon} from '@/components/ui/icon';
+import {Button} from '@/components/ui/button';
+import {Sheet,SheetContent,SheetDescription,SheetFooter,SheetHeader,SheetTitle,SheetTrigger} from '@/components/ui/sheet';
 import {cn} from '@/lib/utils';
 
-export type Place='hall'|'catalog'|'add'|'curate';
+/** The four places in the bar, and the account page, which lights none of them. */
+export type Place='hall'|'catalog'|'add'|'curate'|'account';
 
 const places:{key:Place;label:string;href:string;icon:string}[]=[
   {key:'hall',label:'展廳漫遊',href:'/',icon:'home'},
@@ -34,6 +42,9 @@ export default function SiteHeader({current,onPlace,extra,tone='page'}:{
   extra?:React.ReactNode;
   tone?:'page'|'overlay';
 }){
+  const account=useAccount();
+  const [menu,setMenu]=useState(false);
+  const follow=(p:Place)=>(e:React.MouseEvent)=>{if(onPlace?.(p))e.preventDefault();setMenu(false);};
   return <header className={cn('quill museo-nav relative z-raised w-full',
       tone==='page'?'border-b border-border bg-card/70 text-foreground backdrop-blur':'border-0 text-current')}
     data-tone={tone}>
@@ -47,12 +58,12 @@ export default function SiteHeader({current,onPlace,extra,tone='page'}:{
             rather than the line's. In em, so it holds at any text size. */}
         <Logo style={{width:'.83em',height:'.83em',transform:'translateY(-.11em)'}}/><span>My Museo</span>
       </a>
-      <ul className="m-0 flex min-w-0 flex-1 list-none items-center gap-1 overflow-x-auto p-0">
+      <ul className="m-0 flex min-w-0 flex-1 list-none items-center gap-1 overflow-x-auto p-0 max-sm:hidden">
         {places.map(p=>{
           const lit=p.key===current;
           return <li key={p.key}>
             <a href={p.href} aria-current={lit?'page':undefined}
-              onClick={e=>{if(onPlace?.(p.key))e.preventDefault();}}
+              onClick={follow(p.key)}
               className={cn('museo-nav-link flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm no-underline transition-colors outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50',
                 tone==='page'
                   ?(lit?'bg-accent text-accent-foreground font-medium':'text-muted-foreground hover:bg-accent hover:text-accent-foreground')
@@ -62,7 +73,42 @@ export default function SiteHeader({current,onPlace,extra,tone='page'}:{
           </li>;
         })}
       </ul>
-      {extra&&<div className="ml-auto flex shrink-0 items-center gap-2">{extra}</div>}
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {extra}
+        {account&&<div className="flex items-center gap-1 max-sm:hidden">
+          <a href="/account" aria-current={current==='account'?'page':undefined} title={account.email+' · 帳號設定'}
+            className={cn('flex max-w-chip items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm no-underline transition-colors outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50',
+              tone==='page'
+                ?(current==='account'?'bg-accent text-accent-foreground font-medium':'text-muted-foreground hover:bg-accent hover:text-accent-foreground')
+                :'opacity-muted hover:opacity-100 hover:bg-current/10')}>
+            <Icon name="person" className="size-icon-md shrink-0"/><span className="truncate">{account.name}</span></a>
+          <Button variant="ghost" size="sm" className={tone==='overlay'?'text-current hover:bg-current/10':undefined} onClick={signOut}>
+            <Icon name="logout"/>登出</Button>
+        </div>}
+        <Sheet open={menu} onOpenChange={setMenu}>
+          <SheetTrigger render={<Button variant="ghost" size="icon" aria-label="開啟選單"
+            className={cn('sm:hidden',tone==='overlay'&&'text-current hover:bg-current/10')}/>}>
+            <Icon name="menu"/></SheetTrigger>
+          <SheetContent side="right" className="quill">
+            <SheetHeader>
+              <SheetTitle className="font-heading text-xl">{account?account.name+' 的博物館':'My Museo'}</SheetTitle>
+              {account&&<SheetDescription>{account.email}</SheetDescription>}
+            </SheetHeader>
+            <ul className="m-0 flex list-none flex-col gap-1 px-4 py-0">
+              {places.map(p=><li key={p.key}>
+                <a href={p.href} aria-current={p.key===current?'page':undefined} onClick={follow(p.key)}
+                  className={cn('flex h-touch items-center gap-3 rounded-lg px-3 text-base no-underline transition-colors outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50',
+                    p.key===current?'bg-accent text-accent-foreground font-medium':'text-foreground hover:bg-accent hover:text-accent-foreground')}>
+                  <Icon name={p.icon} className="size-icon-lg"/>{p.label}</a>
+              </li>)}
+            </ul>
+            {account&&<SheetFooter>
+              <Button variant="outline" render={<a href="/account"/>} nativeButton={false}><Icon name="settings"/>帳號設定</Button>
+              <Button variant="ghost" onClick={signOut}><Icon name="logout"/>登出</Button>
+            </SheetFooter>}
+          </SheetContent>
+        </Sheet>
+      </div>
     </nav>
   </header>;
 }

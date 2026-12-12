@@ -3,6 +3,8 @@
 // every page: the upload page, with batch upload and AI recognition. A new
 // gallery is added here, in a Quill dialog (a focused, reversible task: the
 // room only joins the draft until the layout is saved).
+import {interiorPlot} from './freeBuild';
+import {presetPlan} from './templateParts';
 import {useState} from 'react';
 import {categories,UNFILED,type Catalog} from './collection';
 import {hasFreeBay} from './petalHall';
@@ -24,7 +26,7 @@ export function AddToMuseum({rooms,collection,onRoom}:{
   const exhibitions=[...new Set(groups.map(g=>g.exhibition).filter((e):e is string=>!!e))];
   const lowerAvailable=hasFreeBay(rooms,1),upperAvailable=hasFreeBay(rooms,2);
   const [open,setOpen]=useState(false);
-  const [template,setTemplate]=useState<GalleryTemplate>('paintings');
+  const [template,setTemplate]=useState<GalleryTemplate|'interior'>('interior');
   const [error,setError]=useState('');
   function submit(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();
@@ -35,26 +37,31 @@ export function AddToMuseum({rooms,collection,onRoom}:{
     if(!name){setError('請填寫博物館或展覽名稱。');return;}
     if(rooms.some(r=>r.name===name)){setError('已經有同名的展間了。');return;}
     const selected=form.get('template');
-    if(!isGalleryTemplate(selected)){setError('請選擇空間模板。');return;}
-    onRoom({id:crypto.randomUUID(),name,template:selected,floor:form.get('floor')==='2'?2:1,
+    if(selected!=='interior'&&!isGalleryTemplate(selected)){setError('請選擇空間模板。');return;}
+    // A template is a starting point: the same editable room, with its objects already placed.
+    onRoom({id:crypto.randomUUID(),name,...(selected==='interior'?{blueprint:interiorPlot()}:{template:selected,blueprint:presetPlan(selected)}),floor:form.get('floor')==='2'?2:1,
       museum:museum||undefined,exhibition:exhibition||undefined});
     setOpen(false);
   }
   return <div className="flex flex-wrap gap-2">
     <Button variant="outline" render={<a href="/add"/>} nativeButton={false}><Icon name="upload"/>新增作品</Button>
-    <Dialog open={open} onOpenChange={next=>{setOpen(next);if(next){setError('');setTemplate('paintings');}}}>
+    <Dialog open={open} onOpenChange={next=>{setOpen(next);if(next){setError('');setTemplate('interior');}}}>
       <DialogTrigger render={<Button variant="outline"/>}><Icon name="add"/>增設展廳</DialogTrigger>
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-3xl">
         <form onSubmit={submit} className="flex flex-col gap-6">
           <DialogHeader>
             <DialogTitle>增設展廳</DialogTitle>
             <DialogDescription>
-              選擇空間模板並為展間命名。儲存配置後，觀眾就能從大廳進入。
+              自訂展廳已備好外牆、地板與天花板，也可以選擇現成模板。儲存配置後，觀眾就能從大廳進入。
             </DialogDescription>
           </DialogHeader>
           <fieldset className="m-0 min-w-0 border-0 p-0">
-            <legend className="mb-2 font-medium">空間模板</legend>
+            <legend className="mb-2 font-medium">展間起點</legend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <label className={'relative grid cursor-pointer place-content-center rounded-md border p-3 text-center focus-within:outline-2 '+(template==='interior'?'border-primary bg-muted ring-1 ring-primary':'border-border')}>
+                <input className="sr-only" type="radio" name="template" value="interior" checked={template==='interior'} onChange={()=>setTemplate('interior')}/>
+                <strong>自建室內展廳</strong><small>可編輯外牆、天花板、地板</small>
+              </label>
               {referenceIds.map(id=>{
                 const d=galleryDesign(id);
                 return <label key={id} className={'relative cursor-pointer overflow-hidden rounded-md border bg-background focus-within:outline-2 focus-within:outline-ring '+(id===template?'border-primary ring-1 ring-primary':'border-border')}>
@@ -64,7 +71,7 @@ export function AddToMuseum({rooms,collection,onRoom}:{
                 </label>;
               })}
             </div>
-            <p className="mt-2 text-sm text-muted-foreground" aria-live="polite">{galleryDesign(template).description}</p>
+            <p className="mt-2 text-sm text-muted-foreground" aria-live="polite">{template==='interior'?'含入口、照明與四面可掛畫的外牆，可繼續拆建。':galleryDesign(template).description}</p>
           </fieldset>
           <FieldGroup className="grid gap-3 sm:grid-cols-2">
             <Field>

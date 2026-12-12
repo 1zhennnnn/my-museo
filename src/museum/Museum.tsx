@@ -8,16 +8,22 @@ import CatalogPanel from './Catalog';
 import {Button} from '@/components/ui/button';
 import {Icon as QIcon} from '@/components/ui/icon';
 import { SceneBoundary } from './SceneBoundary';
-import { categories, type Catalog,type WorkId } from './collection';
-import type { BoxSpec } from './room';
-import { entranceFacts, getSlots, paintingWidth, type Layout } from './exhibition';
-import {hall,suites,museumPlan,contains,returnPortals,type Destination,type Suite} from './building';
-import {destinations,hallEntry,hallReturn,portals,postcardDesk} from './petalHall';
+import { categories, type Catalog,type Work,type WorkId } from './collection';
+import type {BoxSpec} from './room';
+import { artworkCaptionScore, slotInRoom, entranceFacts, getSlots, paintingWidth, type Layout } from './exhibition';
+import {entryPose,floorLayers,wallRuns} from './freeBuild';
+import {ExhibitPlayback} from './ExhibitPlayback';
+import {presentationBase} from './presentations';
+import {VisitMusic} from './RoomMusic';
+import {hall,suites,museumPlan,galleryAt,contains,returnPortals,type Destination,type Suite} from './building';
+import {destinations,hallEntry,hallReturn,portals,touchedEntrance,postcardDesk,activityBay,journalRoom,journalEntrance,journalExit} from './petalHall';
+import {VisitPrompt,type VisitAction} from './VisitInteraction';
+import type {Frame} from './postmarks';
 import type {PostcardDraft} from './postcard';
 import type {Jump,Movement,Pose} from './Viewer';
 
 const Viewer=dynamic(()=>import('./Viewer'),{ssr:false});
-const PostcardStudio=dynamic(()=>import('./PostcardStudio').then(m=>m.PostcardStudio),{ssr:false});
+const JournalBook=dynamic(()=>import('./JournalBook').then(m=>m.JournalBook),{ssr:false});
 const Focus=dynamic(()=>import('./Focus'),{ssr:false});
 type Panel='help'|'catalog'|'map'|'exit'|WorkId|null;
 // Two plans, because the museum is two kinds of place. Inside a gallery it is
@@ -29,17 +35,27 @@ function Floorplan({pose,layout,collection,here}:{pose:Pose;layout:Layout;collec
   const marker=<g transform={'translate('+pose.x+' '+pose.z+') rotate('+(-pose.yaw*180/Math.PI)+')'}>
     <path d="M0 -1.25 .58 -.02H-.58Z" fill="#ad4830"/>
     <circle r=".35" fill="#ad4830" stroke="white" strokeWidth=".12"/></g>;
+  if(contains(journalRoom,pose.x,pose.z))return <svg className="plan" role="img" aria-label="手帳亭平面圖" viewBox={[journalRoom.minX-1,journalRoom.minZ-1,10,9].join(' ')}>
+    <rect x={journalRoom.minX} y={journalRoom.minZ} width="8" height="7" fill="#ece2cf" stroke="#817764" strokeWidth=".12"/>
+    <rect x={postcardDesk.x-postcardDesk.width/2} y={postcardDesk.z-postcardDesk.depth/2} width={postcardDesk.width} height={postcardDesk.depth} fill="#537363"><title>手帳工作台</title></rect>
+    <path d={`M ${journalRoom.cx-.75} ${journalRoom.maxZ} h 1.5`} stroke="#b88452" strokeWidth=".22"/>{marker}</svg>;
   if(here){
     const slots=getSlots(layout.rooms,layout.placements), plan=museumPlan(layout.rooms), pad=1.8;
     const near=(b:BoxSpec)=>contains({minX:here.minX-1,maxX:here.maxX+1,minZ:here.minZ-1,maxZ:here.maxZ+1},b.center[0],b.center[2]);
     return <svg className="plan" role="img" aria-label={here.name+' 平面圖'}
       viewBox={[here.minX-pad,here.minZ-pad,here.maxX-here.minX+pad*2,here.maxZ-here.minZ+pad*2].join(' ')}>
       {here.design.model==='oval'?<ellipse cx={(here.minX+here.maxX)/2} cy={(here.minZ+here.maxZ)/2} rx={here.design.width/2} ry={here.design.depth/2} fill="#e8e1d3" stroke="#696456" strokeWidth=".18"/>:<rect x={here.minX} y={here.minZ} width={here.maxX-here.minX} height={here.maxZ-here.minZ} fill="#e8e1d3"/>}
+      {here.blueprint&&<g transform={'translate('+here.minX+' '+here.minZ+')'}>
+        {floorLayers(here.blueprint.floors).map(f=><polygon key={f.id} points={f.points.join(' ')} fill={f.finish==='oak'?'#c39f78':'#c5c3bb'}/>)}
+        {here.blueprint.walls.flatMap(w=>wallRuns(w).map(([a,b],i)=><line key={w.id+i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#655747" strokeWidth={w.thickness}/>))}
+        {here.blueprint.objects.map(o=><rect key={o.id} transform={'translate('+o.p.join(' ')+') rotate('+(-o.angle)+')'} x={-o.width/2} y={-o.depth/2} width={o.width} height={o.depth} fill="#997f65"/>)}
+        <circle cx={entryPose(here.blueprint).p[0]} cy={entryPose(here.blueprint).p[1]} r=".4" fill="#4b7563"><title>返回大廳</title></circle>
+      </g>}
       {here.design.fixtures.map((f,i)=><rect key={f.kind+i} x={(here.minX+here.maxX-f.w)/2+f.x} y={(here.minZ+here.maxZ-f.d)/2+f.z} width={f.w} height={f.d} rx=".16" fill="#bbae97"/>)}
       {here.design.model!=='oval'&&plan.walls.filter(b=>near(b)&&b.center[1]-b.size[1]/2<1.2).map(({center:[x,,z],size:[w,,d]},i)=>
         <rect key={i} x={x-w/2} y={z-d/2} width={w} height={d} fill="#696456"/>)}
       {layout.placements.filter(p=>slots[p.slot].kind==='wall'&&contains(here,slots[p.slot].center[0],slots[p.slot].center[2])).map(p=>{
-        const s=slots[p.slot],half=paintingWidth(p,collection[p.work],s.template)/2,[x,,z]=s.center;
+        const s=slots[p.slot],half=paintingWidth(p,collection[p.work],s.template,s.space)/2,[x,,z]=s.center;
         const dx=Math.cos(s.yaw)*half,dz=-Math.sin(s.yaw)*half;
         return <line key={p.work} x1={x-dx} y1={z-dz} x2={x+dx} y2={z+dz} stroke="#9d4a33" strokeWidth=".2"/>;
       })}
@@ -53,17 +69,22 @@ function Floorplan({pose,layout,collection,here}:{pose:Pose;layout:Layout;collec
       <path d="M-4.94 8.46C-5 7 -6.9 6.1 -6.93 4.36S-5.49 1.28 -5.66 -.28S-7.05 -3.09 -7.05 -4.64" fill="none" stroke="#bfa985" strokeWidth="1.6"/>
       <circle cx="-.25" cy=".88" r="1.65" fill="#cabda7"/><circle cx="1.65" cy="-18.795" r=".97" fill="#bfa985"/>
     </g>
-    <rect x={postcardDesk.x-1} y={postcardDesk.z-.48} width="2" height=".96" fill="#486455"><title>明信片工作台</title></rect>
+    <rect transform={'translate('+activityBay.x+' '+activityBay.z+') rotate('+(-activityBay.yaw*180/Math.PI)+')'} x="-1" y="-.48" width="2" height=".96" fill="#486455"><title>手帳亭入口</title></rect>
     {portals(layout.rooms).map(d=><circle key={d.id} cx={d.x} cy={d.z} r=".5" fill={d.open?'#9d4a33':'#b0a998'}><title>{d.name}</title></circle>)}
     {marker}
   </svg>;
 }
-export default function Museum({layout,collection,startInside=false,intro=false}:{
+export default function Museum({layout,collection:shipped,startInside=false,intro=false}:{
   layout:Layout; collection:Catalog; startInside?:boolean;
   /** Play the opening shot. The hall is the front door, so this is the first
       thing a visit sees; coming back from a gallery it does not run again. */
   intro?:boolean;
 }){
+  // Corrected or re-pictured here (the work panel, the catalogue's search for
+  // museum pictures), so the walls and panels show the change without a reload.
+  const [collection,setCollection]=useState(shipped);
+  useEffect(()=>setCollection(shipped),[shipped]);
+  const saved=useCallback((w:Work)=>setCollection(c=>({...c,[w.id]:w})),[]);
   const slots=useMemo(()=>getSlots(layout.rooms,layout.placements),[layout.rooms,layout.placements]);
   const tour=layout.tour;
   const exhibited=Object.values(collection).filter(w=>layout.placements.some(p=>p.work===w.id));
@@ -73,12 +94,15 @@ export default function Museum({layout,collection,startInside=false,intro=false}
   // not a page of its own, so arriving with that asks for it to be opened.
   useEffect(()=>{
     const view=new URLSearchParams(window.location.search).get('view');
-    if(view==='catalog'||view==='postcard')setPanel(view);
+    if(view==='catalog')setPanel(view);
+    if(view==='journal'||view==='postcard')setPanel('journal');
   },[]);
   const [ready,setReady]=useState(false),[error,setError]=useState(false),[atEntrance,setAtEntrance]=useState(false);
   const [fullscreen,setFullscreen]=useState(false),[screenNote,setScreenNote]=useState(''),[reset,setReset]=useState(0);
+  const journalPhoto=useRef<string|null>(null);
   const postcardMemory=useRef<PostcardDraft|null>(null);
-  const openDesk=useCallback(()=>{setEntered(true);setFromCatalog(false);setPanel('postcard');},[]);
+  const [initialStamp,setInitialStamp]=useState<Frame>();
+  const openDesk=useCallback((stamp?:Frame)=>{setInitialStamp(stamp);setEntered(true);setFromCatalog(false);setPanel('journal');},[]);
   const [fromCatalog,setFromCatalog]=useState(false);
   // The opening owns the screen until it hands over: no chrome, no walking,
   // and one way out of it.
@@ -89,6 +113,7 @@ export default function Museum({layout,collection,startInside=false,intro=false}
     window.matchMedia('(prefers-reduced-motion: reduce)').matches));
   const [live,setLive]=useState(!play);
   const [skip,setSkip]=useState(0);
+  const enterVr=useCallback(()=>{setEntered(true);setAtEntrance(false);setPanel(null);},[]);
   const opened=useCallback(()=>setLive(true),[]);
   // A work opens in the floating focus space; everything else is a sheet.
   const work=panel&&panel in collection?collection[panel as WorkId]:null;
@@ -105,22 +130,25 @@ export default function Museum({layout,collection,startInside=false,intro=false}
       return works.length?[{...group,works}]:[];
     });
   },[collection,layout]);
-  const currentRoom=suites(layout.rooms).find(g=>contains(g,pose.x,pose.z));
-  const inHall=!currentRoom;
-  const nearDesk=inHall&&pose.y<1&&Math.hypot(pose.x-postcardDesk.x,pose.z-postcardDesk.z)<3;
+  const plan=useMemo(()=>museumPlan(layout.rooms),[layout.rooms]);
+  const [projection,setProjection]=useState<Record<string,HTMLVideoElement>>({});
+  const screen=useCallback((id:string,el:HTMLVideoElement|null)=>setProjection(current=>{const next={...current};if(el)next[id]=el;else delete next[id];return next;}),[]);
+  const currentRoom=galleryAt(plan,pose.x,pose.z);
+  const inJournal=contains(journalRoom,pose.x,pose.z);
+  const inHall=!currentRoom&&!inJournal;
   // The fixed viewing points of the room you are in: one in front of every
   // work hanging in it, in the order they are hung. The reference's "explore
   // room" control walks these rather than asking anyone to steer.
   const roomStops=useMemo(()=>{
     if(!currentRoom)return [];
     return layout.placements
-      .filter(p=>contains(currentRoom,slots[p.slot].center[0],slots[p.slot].center[2]))
+      .filter(p=>slotInRoom(slots[p.slot],currentRoom))
       .sort((a,b)=>a.slot.localeCompare(b.slot))
       .map(p=>({work:p.work,position:slots[p.slot].viewpoint,target:slots[p.slot].center}));
   },[currentRoom,layout.placements,slots]);
   const [viewing,setViewing]=useState<number|null>(null);
   useEffect(()=>{setViewing(null);},[currentRoom?.id]);
-  const location=currentRoom?.name??'花瓣拱廳';
+  const location=inJournal?'手帳亭':currentRoom?.name??'花瓣拱廳';
   const [jump,setJump]=useState<Jump|null>(null);
   // Travelling is a fade, not a cut: the visitor is told where they are going
   // while the arrival is set up behind the curtain. `moving` blocks a second
@@ -145,7 +173,7 @@ export default function Museum({layout,collection,startInside=false,intro=false}
     [room.id,entranceFacts(layout,collection,room)] as const)),[layout,collection]);
   const roomFacts=currentRoom?facts.get(currentRoom.id):undefined;
   const travel=useCallback((d:Destination)=>{
-    if(d.ready===false||transit)return;
+    if(d.ready===false||transit||moving.current)return;
     moving.current=true;
     setApproach(null);
     setTransit({name:d.name,blurb:d.blurb});
@@ -178,38 +206,19 @@ export default function Museum({layout,collection,startInside=false,intro=false}
     const stop=destinations(layout.rooms).find(d=>d.id===id);
     if(stop)travel(stop);
   },[layout.rooms,travel]);
-  // Stepping into a portal carries you into that museum or exhibition. The
-  // arrival point is deep inside the gallery, so this cannot re-trigger.
-  useEffect(()=>{
-    if(!entered||panel||atEntrance||station!==null||moving.current)return;
-    const stops=destinations(layout.rooms);
-    for(const p of portals(layout.rooms)){
-      if(!p.open||Math.abs(pose.y-p.base)>1||Math.hypot(pose.x-p.x,pose.z-p.z)>(p.floor===2?1:2.1))continue;
-      if(stops.some(d=>d.id===p.id)){head(p.id,false);return;}
-    }
-    // The spaces are detached, so the only way out of one is its return portal,
-    // and it puts the visitor back at the doorway they came in by.
-    for(const p of returnPortals(layout.rooms)){
-      if(Math.hypot(pose.x-p.x,pose.z-p.z)>2.1)continue;
-      travel(hallReturn(layout.rooms,p.id));return;
-    }
-  },[pose,entered,panel,atEntrance,station,layout.rooms,head]);
-  // Standing near an entrance brings up what is behind it, the same way
-  // standing near a work brings up its caption.
-  const nearEntrance=useMemo(()=>{
-    if(currentRoom)return null;
-    let found:ReturnType<typeof portals>[number]|null=null, nearest=3.8;
-    for(const p of portals(layout.rooms)){
-      const d=Math.hypot(pose.x-p.x,pose.z-p.z);
-      if(Math.abs(pose.y-p.base)<1&&d<nearest){nearest=d;found=p;}
-    }
-    return found;
-  },[pose,layout.rooms,currentRoom]);
-  // Tapping a doorway is the same journey as walking into it.
-  const enterPortal=useCallback((id:string)=>{
+  const enterPortal=useCallback((id:string,walk=true)=>{
+    if(id===journalRoom.id){travel(journalEntrance);return;}
+    if(id==='exit-journal'){travel(journalExit);return;}
     if(id.startsWith('return-')){travel(hallReturn(layout.rooms,id.slice(7)));return;}
-    head(id,true);
+    head(id,walk);
   },[layout.rooms,travel,head]);
+  const doors=useMemo(()=>portals(layout.rooms),[layout.rooms]);
+  const returns=useMemo(()=>returnPortals(layout.rooms),[layout.rooms]);
+  useEffect(()=>{
+    if(!ready||!entered||!live||panel||atEntrance||station!==null||viewing!==null||approach||transit||moving.current)return;
+    const id=touchedEntrance(pose,doors,returns);
+    if(id)enterPortal(id,false);
+  },[pose,doors,returns,ready,entered,live,panel,atEntrance,station,viewing,approach,transit,enterPortal]);
   const frame=useRef<HTMLDivElement>(null),dialog=useRef<HTMLDialogElement>(null);
   const pad=useRef(new Set<Movement>());
   const close=useCallback(()=>{setPanel(p=>fromCatalog&&p&&p in collection?'catalog':null);setFromCatalog(false);},[fromCatalog]);
@@ -239,35 +248,75 @@ export default function Museum({layout,collection,startInside=false,intro=false}
     catch{setScreenNote('此瀏覽器未提供全螢幕模式');}
   }
   function leave(){setStation(null);setPanel(null);setAtEntrance(true);if(document.fullscreenElement)void document.exitFullscreen();}
-  // Stepping into a work's viewing ring brings up its caption, so walking the
-  // room — not clicking — is what surfaces the labels.
-  const nearWork=useMemo(()=>{
-    let found:WorkId|null=null, nearest=1.5;
-    for(const pl of layout.placements){
-      const [vx,vy,vz]=slots[pl.slot].viewpoint;
-      const d=Math.hypot(pose.x-vx,pose.z-vz,pose.y+1.68-vy);
-      if(d<nearest){nearest=d;found=pl.work;}
+  const anchor=useRef<HTMLDivElement>(null);
+  const [target,setTarget]=useState<string|null>(null);
+  const actions=useMemo(()=>{
+    const list:VisitAction[]=[];
+    for(const door of doors){
+      list.push({id:'enter:'+door.id,title:door.name,label:'進入展間',range:4.25,
+        at:[door.backX,door.base+1.7,door.backZ],activate:()=>enterPortal(door.id)});
+    }
+    for(const door of returns){
+      list.push({id:'exit:'+door.id,title:'花瓣拱廳',label:'返回大廳',range:3,
+        at:[door.x,door.base+1.65,door.z],activate:()=>travel(hallReturn(layout.rooms,door.id))});
+    }
+    list.push(
+      {id:'journal',title:'手帳亭',label:'進入手帳亭',at:[activityBay.x,1.65,activityBay.z],range:4.25,activate:()=>travel(journalEntrance)},
+      {id:'journal-exit',title:'花瓣拱廳',label:'返回大廳',at:[journalRoom.cx,1.65,journalRoom.maxZ],range:2.8,activate:()=>travel(journalExit)},
+      {id:'desk',title:'手帳工作台',label:'寫手帳',at:[postcardDesk.x,1.16,postcardDesk.z+.32],range:3.25,activate:()=>openDesk()}
+    );
+    // Centres of the four framed proofs on the atelier's west wall.
+    const proofs:[Frame,string,number,number][]=[
+      ['seal','雙圈紀念戳',1.783,2.159],['arcade','拱廊郵戳',1.783,1.541],
+      ['ticket','齒孔郵票框',1.167,2.159],['wings','飛翼菱格戳',1.167,1.541],
+    ];
+    for(const [stamp,title,y,z] of proofs)list.push({id:'stamp:'+stamp,title,label:'蓋紀念章',
+      at:[journalRoom.cx-3.90,y,journalRoom.cz+z],range:2.3,activate:()=>openDesk(stamp)});
+    return list;
+  },[openDesk,travel,enterPortal,doors,returns]);
+  const canReveal=ready&&live&&!panel&&!atEntrance&&!transit&&!approach&&station===null;
+  const action=canReveal?actions.find(item=>item.id===target):undefined;
+  const nearItem=useMemo(()=>{
+    if(!canReveal||action)return;
+    let best=Infinity,found;
+    for(const placement of layout.placements){
+      const score=artworkCaptionScore(slots[placement.slot],pose,placement,collection[placement.work]);
+      if(score<best){best=score;found=collection[placement.work];}
     }
     return found;
-  },[pose,layout,slots]);
-  const nearItem=nearWork?collection[nearWork]:null;
+  },[canReveal,action,layout.placements,slots,pose,collection]);
+  const zonePlayers=useMemo(()=>{
+    if(!currentRoom||!canReveal)return [];
+    const zones=(currentRoom.presentations??[]).flatMap(g=>{
+      const base=presentationBase(currentRoom,g,slots);
+      if(!g.zone||!base)return [];
+      const distance=Math.hypot(pose.x-base.center[0],pose.z-base.center[2]);
+      return distance<=g.zone.radius?[{g,distance,level:Math.max(.12,1-distance/g.zone.radius)}]:[];
+    }).sort((a,b)=>a.distance-b.distance);
+    const zone=zones[0];if(!zone)return [];
+    return layout.placements.filter(p=>slots[p.slot]?.group===zone.g.id&&slots[p.slot].roomId===currentRoom.id)
+      .map(p=>collection[p.work]).filter(w=>w.media?.some(m=>m.kind==='audio'||m.kind==='video')).map(w=>({w,level:zone.level}));
+  },[currentRoom,canReveal,pose.x,pose.z,slots,collection,layout.placements]);
+  const guidedId=viewing!==null?roomStops[viewing]?.work:station!==null?tour[station]?.work:undefined;
+  const listenTo=guidedId&&!panel&&!transit?collection[guidedId]:nearItem;
+  const players=zonePlayers.length?zonePlayers:listenTo?.media?.some(m=>m.kind==='audio'||m.kind==='video')?[{w:listenTo,level:1}]:[];
   useEffect(()=>{
-    if(!nearWork||panel||atEntrance)return;
-    const open=(e:KeyboardEvent)=>{
-      if(e.key!=='Enter')return;
-      const el=e.target instanceof Element?e.target:null;
-      if(el?.closest('input,select,textarea,button,a'))return;
-      inspect(nearWork);
+    if(!action&&!nearItem)return;
+    const activate=(e:KeyboardEvent)=>{
+      if(e.key!=='Enter'||e.repeat||e.defaultPrevented)return;
+      if(e.target instanceof Element&&e.target.closest('button,a,input,select,textarea,[contenteditable=true]'))return;
+      e.preventDefault();
+      if(action)action.activate();else if(nearItem)inspect(nearItem.id);
     };
-    window.addEventListener('keydown',open);
-    return ()=>window.removeEventListener('keydown',open);
-  },[nearWork,panel,atEntrance,inspect]);
+    window.addEventListener('keydown',activate);
+    return ()=>window.removeEventListener('keydown',activate);
+  },[action,nearItem,inspect]);
   return <div className={'app immersive '+(entered?'visiting':'arrival')
     +(work?' in-focus':'')+(inHall?' hall':'')+(live?'':' opening')}>
     <SiteHeader current={panel==='catalog'||fromCatalog?'catalog':'hall'}
       onPlace={place=>{
         // The hall and the catalog are both on this page: switch, don't reload.
-        if(place==='hall'){setPanel(null);setFromCatalog(false);if(currentRoom){setStation(null);setViewing(null);travel(hallReturn(layout.rooms,currentRoom.id));}return true;}
+        if(place==='hall'){setPanel(null);setFromCatalog(false);if(inJournal){travel(journalExit);}else if(currentRoom){setStation(null);setViewing(null);travel(hallReturn(layout.rooms,currentRoom.id));}return true;}
         if(place==='catalog'){setPanel('catalog');setFromCatalog(false);return true;}
         return false;
       }}
@@ -276,14 +325,15 @@ export default function Museum({layout,collection,startInside=false,intro=false}
     <main>
       <section className="exhibition-head">
         <div><div className="eyebrow"><i/>THE VIRTUAL GALLERY</div>
-          <div className="titles"><h1>光與形之間</h1><span lang="en">Between Light &amp; Form</span></div>
+          {/* No exhibition title on screen (the owner removed 「光與形之間」); the page keeps a heading for screen readers. */}
+          <h1 className="sr-only">My Museo</h1>
           <div className="metadata"><span><Icon name="pin" size={15}/>{location}</span><b>·</b><span>常設展覽</span><b>·</b><span>{exhibited.length} 件展品</span></div>
         </div>
         <button className="tour-start" disabled={!ready||atEntrance||error||tour.length===0} onClick={()=>{setEntered(true);setStation(station===null?0:null);}}><Icon name="guide" size={18}/>{station===null?'開始導覽':'返回自由漫遊'}</button>
       </section>
       <div className="viewer-frame" ref={frame}>
         <div className="scene" onPointerDown={()=>setEntered(true)}>
-          <SceneBoundary onError={()=>setError(true)}><Viewer collection={collection} paused={!live||!!panel||atEntrance||!!transit} layout={layout} station={viewing!==null?roomStops[viewing]??null:station===null?null:tour[station]} reset={reset} pad={pad} onWork={inspect} onPose={reportPose} onReady={onReady} jump={jump} onPortal={enterPortal} onPostcard={openDesk} intro={play} skip={skip} onOpened={opened} approach={approach} onApproached={arrivedAtDoor}/></SceneBoundary>
+          <SceneBoundary onError={()=>setError(true)}><Viewer projection={projection} interaction={{actions:canReveal?actions:[],anchor,onTarget:setTarget}} collection={collection} paused={!live||!!panel||atEntrance||!!transit} layout={layout} station={viewing!==null?roomStops[viewing]??null:station===null?null:tour[station]} reset={reset} pad={pad} onWork={inspect} onPose={reportPose} onReady={onReady} jump={jump} onPortal={enterPortal} onPostcard={openDesk} intro={play} skip={skip} onOpened={opened} onEnterVr={enterVr} approach={approach} onApproached={arrivedAtDoor}/></SceneBoundary>
         </div>
         <div className="scene-tag"><i/>{station===null?'自由漫遊':'依序導覽'} · {location}</div>
         
@@ -315,6 +365,7 @@ export default function Museum({layout,collection,startInside=false,intro=false}
           <nav className="room-crumb" aria-label="目前位置">
             <button onClick={()=>travel(hallReturn(layout.rooms,currentRoom.id))}>返回大廳</button>
             <i aria-hidden="true">/</i><span>{currentRoom.name}</span>
+            {currentRoom.music&&<VisitMusic key={currentRoom.id} music={currentRoom.music}/>}
           </nav>
           <div className="room-count">
             <span>館藏 {roomFacts?.count ?? 0} 件</span>
@@ -336,21 +387,17 @@ export default function Museum({layout,collection,startInside=false,intro=false}
             {viewing!==null&&<button className="room-free" onClick={()=>setViewing(null)}>自由漫遊</button>}
           </div>}
         </>}
-        {ready&&!atEntrance&&live&&!approach&&station===null&&!currentRoom&&<div className={'proximity entrance'+(nearEntrance&&!panel?' shown':'')} aria-live="polite">
-          {nearEntrance&&<>
-            {facts.get(nearEntrance.id)?.cover&&<img src={facts.get(nearEntrance.id)!.cover} alt=""/>}
-            <span><strong>{nearEntrance.name}</strong>
-              <small>{facts.get(nearEntrance.id)?.count??0} 件展品{nearEntrance.open&&nearEntrance.blurb?' · '+nearEntrance.blurb:''}</small></span>
-            {nearEntrance.open
-              ? <button className="tour-start" onClick={()=>{const d=stops.find(x=>x.id===nearEntrance.id);if(d)travel(d);}}><Icon name="walk" size={16}/>進入展間</button>
-              : <em>尚未建置</em>}
-          </>}
+        <div ref={anchor} className="visit-anchor" aria-live="polite">
+          {action&&<VisitPrompt key={action.id} action={action}/>}
+        </div>
+        {!!players.length&&<div className="quill absolute right-4 bottom-24 z-raised grid max-h-[38dvh] w-64 max-w-[75vw] gap-2 overflow-auto">
+          {players.map(({w,level})=><ExhibitPlayback key={w.id} work={w} level={level} automatic={!!zonePlayers.length} onScreen={screen}/>)}
         </div>}
-        {ready&&!atEntrance&&live&&station===null&&<div className={'proximity'+(nearItem&&!panel?' shown':'')} aria-live="polite">
-          {nearItem&&<><strong>{nearItem.title}</strong><small>{nearItem.artist} · {nearItem.date}</small>
-          <button className="tour-start" onClick={()=>inspect(nearItem.id)}>查看作品 <kbd>Enter</kbd></button></>}
+        {nearItem&&<div className="artwork-caption" aria-live="polite">
+          <strong>{nearItem.title}</strong><small>{[nearItem.artist,nearItem.date].filter(Boolean).join(' · ')}</small>
+          <button className="tour-start" onClick={()=>inspect(nearItem.id)}>查看作品 <kbd>Enter</kbd></button>
         </div>}
-        {ready&&live&&nearDesk&&!atEntrance&&!panel&&!approach&&!transit&&station===null&&<div className="proximity shown"><button className="tour-start" onClick={openDesk}>製作明信片</button></div>}
+        {ready&&live&&inJournal&&!atEntrance&&<nav className="room-crumb" aria-label="目前位置"><button onClick={()=>travel(journalExit)}>返回大廳</button><i>/</i><span>手帳亭</span></nav>}
         {transit&&<div className={'transit'+(transit.out?' out':'')} role="status">
           <div><p className="eyebrow"><i/>TRAVELLING</p>
             <strong>正在前往　{transit.name}</strong>
@@ -358,20 +405,20 @@ export default function Museum({layout,collection,startInside=false,intro=false}
             <span className="transit-bar"><i/></span></div>
         </div>}
         {screenNote&&<button className="screen-note" onClick={()=>setScreenNote('')}>{screenNote} ×</button>}
-        <dialog ref={dialog} aria-label={sheet==='postcard'?'明信片工作台':undefined} style={sheet==='postcard'?{width:'min(760px,calc(100vw - 24px))'}:undefined} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===e.currentTarget)close();}}>
+        <dialog ref={dialog} aria-label={sheet==='journal'?'手帳工作台':undefined} style={sheet==='journal'?{width:'min(1140px,calc(100vw - 16px))'}:undefined} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===e.currentTarget)close();}}>
           {/* Quill surface: popover paper, a hairline, the ghost icon button to close. */}
           <article key={panel} className={'quill relative max-h-[88dvh] overflow-y-auto rounded-xl border border-border bg-popover text-popover-foreground'}>
             <Button variant="ghost" size="icon-sm" className="absolute top-3 right-3 z-raised" aria-label="關閉面板" autoFocus onClick={close}><QIcon name="close"/></Button>
-            <div className="p-6">
-              {panel==='postcard'&&<PostcardStudio collection={collection} memory={postcardMemory}/>}
-              {panel==='catalog'&&<CatalogPanel groups={shown} count={exhibited.length} onOpen={id=>{setFromCatalog(true);setPanel(id);}}/>}
-              {panel==='help'&&<><p className="m-0 text-xs font-medium tracking-label text-muted-foreground">VISITOR GUIDE</p><h2 className="m-0 mb-4 pr-10 font-heading text-2xl">參觀說明</h2><dl className="flex flex-col gap-1 text-sm leading-reading [&_dd]:mb-3 [&_dd]:text-muted-foreground [&_dt]:font-medium"><dt>移動與轉向</dt><dd>↑ 前進、↓ 後退、← 左轉、→ 右轉。轉向後按 ↑，即可朝新的方向行走。按住畫面拖曳可環視四周。觸控裝置使用畫面方向鈕。</dd><dt>前往展間</dt><dd>走近全館平面圖上標示為開放入口的拱門，即可進入展間。也可以按「選擇展間」查看全館清單。從展間的返回門可回到大廳。</dd><dt>查看作品</dt><dd>點選畫作或雕塑可查看作品資料。關閉面板後，可從原地繼續參觀。</dd><dt>製作明信片</dt><dd>點選大廳一樓的明信片工作台，或從全館平面圖開啟，挑作品、寫手記並蓋上紀念章。</dd><dt>導覽與退出</dt><dd>「開始導覽」可依序切換觀賞位置。按 Esc 關閉面板或退出導覽，自由漫遊時按 Esc 可離開展廳。</dd></dl></>}
-              {panel==='map'&&<><p className="m-0 text-xs font-medium tracking-label text-muted-foreground">FLOOR PLAN</p><h2 className="m-0 mb-3 pr-10 font-heading text-2xl">{currentRoom?currentRoom.name:'花瓣拱廳'}</h2>
+            <div className={panel==='journal'?'p-0':'p-6'}>
+              {panel==='journal'&&<JournalBook incomingPhoto={journalPhoto} collection={collection} memory={postcardMemory} initialStamp={initialStamp}/>}
+              {panel==='catalog'&&<CatalogPanel groups={shown} count={exhibited.length} onOpen={id=>{setFromCatalog(true);setPanel(id);}} works={Object.values(collection)} onSaved={saved}/>}
+              {panel==='help'&&<><p className="m-0 text-xs font-medium tracking-label text-muted-foreground">VISITOR GUIDE</p><h2 className="m-0 mb-4 pr-10 font-heading text-2xl">參觀說明</h2><dl className="flex flex-col gap-1 text-sm leading-reading [&_dd]:mb-3 [&_dd]:text-muted-foreground [&_dt]:font-medium"><dt>移動與轉向</dt><dd>↑ 前進、↓ 後退、← 左轉、→ 右轉。轉向後按 ↑，即可朝新的方向行走。按住畫面拖曳可環視四周。觸控裝置使用畫面方向鈕。</dd><dt>坐下看展</dt><dd>靠近長椅時，按 F 坐下，再按一次 F 起身。坐下時會保留原本面向，也可以環視。空白鍵與畫面上的「坐下／起身」按鈕同樣可用，按前進或後退也能站起。</dd><dt>前往展間</dt><dd>有展品的拱口會透出柔光。走近並面向入口，點選浮現的「進入展間」，或按 Enter 進入；直接走進拱口也能入場。也可以按「選擇展間」查看全館清單。從展間的返回門可回到大廳。</dd><dt>查看作品</dt><dd>點選畫作或雕塑可查看作品資料。關閉面板後，可從原地繼續參觀。</dd><dt>寫手帳</dt><dd>從大廳右側拱門進入手帳亭，再點室內的手帳工作台，或從全館平面圖開啟，挑作品、寫手記並蓋上紀念章。</dd><dt>導覽與退出</dt><dd>「開始導覽」可依序切換觀賞位置。按 Esc 關閉面板或退出導覽，自由漫遊時按 Esc 可離開展廳。</dd></dl></>}
+              {panel==='map'&&<><p className="m-0 text-xs font-medium tracking-label text-muted-foreground">FLOOR PLAN</p><h2 className="m-0 mb-3 pr-10 font-heading text-2xl">{location}</h2>
                 <div className="[&_.plan]:h-auto [&_.plan]:max-h-[45svh] [&_.plan]:w-full"><Floorplan pose={pose} layout={layout} here={currentRoom} collection={collection}/></div>
-                {!currentRoom&&<Button variant="outline" size="sm" onClick={openDesk}>明信片工作台</Button>}
+                {inHall&&<Button variant="outline" size="sm" onClick={()=>travel(journalEntrance)}>進入手帳亭</Button>}{inJournal&&<Button variant="outline" size="sm" onClick={()=>openDesk()}>寫手帳</Button>}
                 <p className="map-caption"><i/>目前位置與朝向 · {location}</p>
-                <div className="mt-4 flex flex-col gap-2"><h3 className="m-0 font-heading text-base">{currentRoom?'返回大廳':'前往展廳'}</h3>{!layout.rooms.some(r=>!r.placeholder)&&<a href="/curate">到布展工作室建立第一個展間</a>}<div className="flex flex-wrap gap-2">{stops.filter(d=>!currentRoom||d.id==='hall').map(d=>
-                  <Button key={d.id} size="sm" variant={d.name===location?'secondary':'outline'} onClick={()=>travel(currentRoom?hallReturn(layout.rooms,currentRoom.id):d)} disabled={d.ready===false}
+                <div className="mt-4 flex flex-col gap-2"><h3 className="m-0 font-heading text-base">{inHall?'前往展廳':'返回大廳'}</h3>{!layout.rooms.some(r=>!r.placeholder)&&<a href="/curate">到布展工作室建立第一個展間</a>}<div className="flex flex-wrap gap-2">{stops.filter(d=>inHall||d.id==='hall').map(d=>
+                  <Button key={d.id} size="sm" variant={d.name===location?'secondary':'outline'} onClick={()=>travel(inJournal?journalExit:currentRoom?hallReturn(layout.rooms,currentRoom.id):d)} disabled={d.ready===false}
                     title={d.ready===false?'尚未建置':d.blurb}
                     aria-current={d.name===location?'true':undefined}>
                     {d.name}{d.id!=='hall'&&(portals(layout.rooms).some(p=>p.id===d.id)?' · '+d.floor+'F':' · 地圖入口')}{d.ready===false&&<span className="text-muted-foreground"> · 尚未建置</span>}</Button>)}</div></div></>}
@@ -379,8 +426,8 @@ export default function Museum({layout,collection,startInside=false,intro=false}
             </div>
           </article>
         </dialog>
-        {work&&<Focus work={work} note={layout.placements.find(p=>p.work===work.id)?.note} onClose={close}
-          collection={collection}
+        {work&&<Focus onJournal={src=>{journalPhoto.current=src;openDesk();}} work={work} note={layout.placements.find(p=>p.work===work.id)?.note} onClose={close}
+          collection={collection} onSaved={saved}
           walkable={id=>roomStops.some(s=>s.work===id)}
           onRelated={id=>{
             // In this room: close the panel and walk to it. Elsewhere: open it.

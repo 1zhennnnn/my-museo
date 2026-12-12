@@ -6,7 +6,7 @@
 //   npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {archApex,archCurve,balconyStand,balconyWalls,balconyWidth,bayWidth,contains,cubeFloat,daisHeight,stairBays,stairClimb,stairSteepest,cubeReach,cubeSize,fillers,hallCube,places,daisRadius,ground,hallBench,hallEntry,hallFacing,hallOf,hallOverview,hallPlan,hallPlinths,hallReach,hallStair,museumPlan,portalHeight,portalWidth,portals,ringPlaces,screenHeight,screens,suites,type GalleryRoom,walkRise,walkSlice,walkSpeed,walkStep,windowBays} from './building.ts';
+import {advanceWalk,archApex,archCurve,balconyStand,balconyWalls,balconyWidth,bayWidth,contains,cubeFloat,daisHeight,stairBays,stairClimb,stairSteepest,cubeReach,cubeSize,fillers,hallCube,places,daisRadius,ground,hallBench,hallEntry,hallFacing,hallOf,hallOverview,hallPlan,hallPlinths,hallReach,hallStair,museumPlan,portalHeight,portalWidth,portals,ringPlaces,screenHeight,screens,suites,type GalleryRoom,walkRise,walkSlice,walkSpeed,walkStep,windowBays} from './building.ts';
 import {stairSection,sweptArc} from './sweep.ts';
 import {eyeHeight} from './room.ts';
 import {inside} from './plan.ts';
@@ -529,5 +529,31 @@ test('there is a stretch of the flight wide enough to actually step onto',()=>{
     assert.ok(walkSpeed*walkSlice*s.slope<walkRise,
       `the climbing part lifts ${(walkSpeed*walkSlice*s.slope).toFixed(3)} m a step`);
     assert.ok(s.slope<stairSteepest,`${s.slope.toFixed(2)} is steeper than allowed`);
+  }
+});
+
+test('walking distance and cornering stay consistent across render rates',()=>{
+  function walk(fps:number,turn:number){
+    const motion={forward:0,turn:0};
+    let x=0,z=0,yaw=0;
+    function move(dx:number,dz:number){
+      assert.ok(Math.hypot(dx,dz)<=.150001);
+      x+=dx;z+=dz;
+    }
+    for(let i=0;i<fps;i++)yaw=advanceWalk(motion,1,turn,yaw,1/fps,move);
+    assert.equal(motion.forward,1);
+    const before={x,z};
+    for(let i=0;i<fps;i++)yaw=advanceWalk(motion,0,0,yaw,1/fps,move);
+    assert.deepEqual(motion,{forward:0,turn:0});
+    assert.ok(Math.hypot(x-before.x,z-before.z)<.17);
+    return {x,z,yaw};
+  }
+  const straight=walk(60,0);
+  assert.ok(Math.abs(-straight.z-walkSpeed*(1-1/18+.025))<.000001);
+  const corner=walk(60,1);
+  for(const fps of [10,30,120]){
+    const path=walk(fps,1);
+    assert.ok(Math.hypot(path.x-corner.x,path.z-corner.z)<.001);
+    assert.ok(Math.abs(path.yaw-corner.yaw)<.000001);
   }
 });

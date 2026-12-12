@@ -17,3 +17,29 @@ tools/blender/__pycache__/
 
 # Public-domain artwork photos for trying batch upload (downloaded, not part of the app)
 test-images/
+
+# The fixed public address used by scripts/serve-public.sh
+.public-domain
+
+# Not uploaded: the owner's own museum photos, Blender's automatic backups, Python caches
+Pic/
+*.blend1
+__pycache__/
+
+# Kept on this machine only, never published: specs and work logs, the final
+# report and slides, AI tool settings, Blender sources and scripts, deployment setup.
+docs/
+CLAUDE.md
+AGENTS.md
+HANDOVER.md
+VR-PLAN.md
+.claude/
+.agents/
+.mcp.json
+skills-lock.json
+components.json
+blender/
+tools/
+Dockerfile
+.dockerignore
+fly.toml

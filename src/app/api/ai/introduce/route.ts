@@ -1,6 +1,7 @@
 import {introduce,pictureOf} from '@/server/ai';
 import {readWork} from '@/server/exhibition';
 import {failed,foreign} from '@/server/http';
+import {currentAccount,signedOut} from '@/server/session';
 import type {Work} from '@/museum/collection';
 export const dynamic='force-dynamic';
 export const maxDuration=90;
@@ -14,6 +15,8 @@ const fields=['title','english','artist','date','movement','medium','museum','ex
  */
 export async function POST(request:Request){
   if(foreign(request))return new Response(null,{status:403});
+  const account=await currentAccount();
+  if(!account)return signedOut();
   try{
     if(request.headers.get('content-type')?.includes('multipart/form-data')){
       const form=await request.formData().catch(()=>null);
@@ -25,8 +28,8 @@ export async function POST(request:Request){
       return Response.json({ok:true,introduction:await introduce(draft,photo)});
     }
     const body=await request.json().catch(()=>null);
-    const work=typeof body?.workId==='string'?readWork(body.workId):null;
+    const work=typeof body?.workId==='string'?readWork(account.id,body.workId):null;
     if(!work)return Response.json({ok:false,code:'unreadable',error:'找不到這件作品。'},{status:404});
-    return Response.json({ok:true,introduction:await introduce(work,pictureOf(work))});
+    return Response.json({ok:true,introduction:await introduce(work,pictureOf(account.id,work))});
   }catch(error){return failed(error);}
 }

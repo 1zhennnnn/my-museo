@@ -9,6 +9,8 @@
 // introduction was written by it.
 import {useEffect,useState} from 'react';
 import type {Work} from './collection';
+import OfficialPicture from './OfficialPicture';
+import AiModel from './AiModel';
 import {Button} from '@/components/ui/button';
 import {Icon} from '@/components/ui/icon';
 import {Input} from '@/components/ui/input';
@@ -27,8 +29,10 @@ export default function WorkEditor({work,onSaved}:{work:Work;onSaved:(work:Work)
   const [ai,setAi]=useState(Boolean(work.aiIntro));
   const [state,setState]=useState<'idle'|'writing'|'saving'>('idle');
   const [note,setNote]=useState('');
-  // Another work selected: start again from its record.
-  useEffect(()=>{setValues(pick(work));setAi(Boolean(work.aiIntro));setNote('');},[work]);
+  // The record changed (saved here, or another work selected): show it as it now stands.
+  useEffect(()=>{setValues(pick(work));setAi(Boolean(work.aiIntro));},[work]);
+  // Only another work clears the note, so「已儲存」survives its own save.
+  useEffect(()=>setNote(''),[work.id]);
 
   const dirty=(Object.keys(values) as Key[]).some(k=>values[k]!==(work[k]??''))||ai!==Boolean(work.aiIntro);
 
@@ -61,7 +65,10 @@ export default function WorkEditor({work,onSaved}:{work:Work;onSaved:(work:Work)
     finally{setState('idle');}
   }
 
-  return <Collapsible className="rounded-lg border border-border">
+  return <div className="flex flex-col gap-3">
+  <OfficialPicture work={work} onSaved={onSaved}/>
+  <AiModel key={work.id} work={work} onSaved={onSaved}/>
+  <Collapsible className="rounded-lg border border-border">
     <CollapsibleTrigger className="group flex w-full cursor-pointer items-center gap-2 px-4 py-3 text-left text-sm font-medium hover:bg-muted/50">
       <Icon name="chevron_right" className="size-icon-md transition-transform group-data-[panel-open]:rotate-90"/>
       作品資料與介紹
@@ -92,7 +99,8 @@ export default function WorkEditor({work,onSaved}:{work:Work;onSaved:(work:Work)
         </div>
       </FieldGroup>
     </CollapsibleContent>
-  </Collapsible>;
+  </Collapsible>
+  </div>;
 }
 
 function pick(work:Work):Record<Key,string>{

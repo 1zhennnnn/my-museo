@@ -40,9 +40,12 @@ console.log(`out-of-collection photos: ${results.length - inside.length}`);
 // For each bar: of the photos it accepts, how many are right (precision), how
 // many visitor photos it accepts at all (coverage), and how many outside photos
 // slip through (each of those would fill in a wrong work).
+// Each model scores on its own scale, so the bars to try can be given:
+// MET_SCORES=0.5,0.6 MET_MARGINS=0.05,0.1 (the defaults suit CLIP B/16).
+const list = (v, d) => (v ? v.split(',').map(Number) : d);
 console.log('\nscore  margin  accepted  right  wrong  outside-accepted');
-for (const score of [0.75, 0.8, 0.82, 0.85, 0.88, 0.9])
-  for (const margin of [0, 0.02, 0.03, 0.05]) {
+for (const score of list(process.env.MET_SCORES, [0.75, 0.8, 0.82, 0.85, 0.88, 0.9]))
+  for (const margin of list(process.env.MET_MARGINS, [0, 0.02, 0.03, 0.05])) {
     const ok = r => r.hits[0].score >= score && r.hits[0].score - (r.hits[1]?.score ?? 0) >= margin;
     const acc = inside.filter(ok);
     const right = acc.filter(r => r.hits[0].id === r.want).length;

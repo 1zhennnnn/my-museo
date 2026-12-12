@@ -81,9 +81,6 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
 .gallery-rail strong{display:block;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gallery-rail small{display:block;font-size:11px;color:#ffffffa8;margin-top:1px}
 .gallery-rail button[aria-current=true] small{color:#ffffffc9}
-.proximity.entrance img{width:40px;height:40px;border-radius:5px;object-fit:cover}
-.proximity.entrance>span{display:flex;flex-direction:column;gap:3px}
-.proximity.entrance em{font-style:normal;font-size:13px;color:#ffffffa8;border:1px dashed #ffffff4d;border-radius:30px;padding:6px 13px}
 /* On a phone the rail is how you get around without the direction pad, so it
    becomes a strip under the location tag rather than disappearing. The bottom
    of a phone screen is already the map, the tools and the pad. */
@@ -95,13 +92,6 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
   .gallery-rail img,.gallery-rail i{width:27px;height:27px}
 }
 @media(max-width:760px){.gallery-rail{top:104px}}
-.proximity{position:absolute;left:50%;bottom:26px;z-index:3;display:flex;align-items:center;gap:14px;padding:10px 12px 10px 18px;border-radius:40px;background:#1f1d18cc;backdrop-filter:blur(7px);border:1px solid #ffffff2e;color:#fff8ec;white-space:nowrap;opacity:0;transform:translate(-50%,14px);transition:opacity .34s ease,transform .34s cubic-bezier(.22,1,.36,1);pointer-events:none}
-.proximity.shown{opacity:1;transform:translate(-50%,0);pointer-events:auto}
-.proximity strong{font-size:16px;font-weight:600}
-.proximity small{color:#ffffffa8;font-size:13px}
-.proximity .tour-start{min-height:34px;padding:6px 14px;border-radius:30px;display:flex;align-items:center;gap:7px;font-size:13px}
-.proximity kbd{background:#ffffff26;border:0;color:inherit;font-size:11px;padding:1px 5px;min-width:0}
-@media(max-width:600px){.proximity{bottom:96px;gap:9px;padding:8px 9px 8px 14px}.proximity small{display:none}}
 
 /* A WORK, OPENED. The reference splits the page: the piece stays on a gallery
    wall across the left two thirds, and everything written about it arrives as
@@ -200,7 +190,8 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
 .immersive .header-inner{height:55px;border:0;width:95%}
 .immersive header{background:linear-gradient(#16161494,transparent)}
 .immersive .brand{font-size:23px}.immersive .brand-mark{width:28px;height:30px}
-.immersive .scene-tag{top:62px;left:2.5%;background:#26251ee0;letter-spacing:.03em}
+/* Its left edge is the header logo's: the bar is min(1570px,94%) wide and centred (SiteHeader). */
+.immersive .scene-tag{top:62px;left:max(3%,calc((100% - 1570px)/2));background:#26251ee0;letter-spacing:.03em}
 .arrival .viewer-frame:after{background:linear-gradient(to top,#1c17127d,transparent 31%);z-index:1}
 .arrival .exhibition-head{top:auto;bottom:79px;left:3%;right:auto}
 .arrival .eyebrow{display:none}
@@ -445,7 +436,7 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
 /* While the opening plays there is one control on screen, and it is the one
    that ends it. */
 .app.opening :is(header,.exhibition-head,.control-bar,.gallery-rail,
-  .scene-tag,.map-button,.scene-tools,.touch-pad,.proximity){opacity:0;pointer-events:none}
+  .scene-tag,.map-button,.scene-tools,.touch-pad,.visit-anchor){opacity:0;pointer-events:none}
 .skip-opening{position:absolute;right:26px;bottom:24px;z-index:6;
   padding:9px 18px;border-radius:30px;border:1px solid #4a303833;
   background:#fdf3eecc;backdrop-filter:blur(6px);color:#5c3b45;font-size:13px;
@@ -603,3 +594,32 @@ a.nav-item,.studio a{color:inherit;text-decoration:none}
   .room-explore{bottom:100px}
   .room-explore>span{min-width:0;max-width:40vw}
 }
+
+/* World-anchored visitor actions share the same lettering and reveal. */
+.visit-anchor{position:absolute;z-index:4;pointer-events:none;width:0;height:0}
+.visit-spell{position:absolute;left:0;top:0;transform:translate(-50%,-44%);width:max-content;max-width:min(94vw,49rem);display:grid;justify-items:center;gap:.8rem;padding:1rem clamp(.6rem,2vw,1.65rem);text-align:center;isolation:isolate;color:#44283d;animation:visit-reveal .46s ease-out both}
+.visit-spell::before{content:"";position:absolute;z-index:-1;inset:-22% -16%;background:radial-gradient(ellipse,#e9d7bf57,transparent 68%);pointer-events:none}
+.visit-spell strong{font:500 clamp(2.125rem,5vw,3.75rem)/1.36 var(--serif),serif;letter-spacing:.18em;text-wrap:balance;overflow-wrap:anywhere;text-shadow:0 1px 3px #fff9e7}
+.visit-spell button{pointer-events:auto;min-height:44px;padding:5px 21px;background:#54364e;color:#fff8e9;border:1px solid #ebce9d;border-radius:30px;box-shadow:0 2px 9px #4b2e463b;font:600 .95rem/1.3 var(--serif),serif;letter-spacing:.08em;cursor:pointer}
+.visit-spell button:is(:hover,:focus-visible){background:#6e465f;outline:2px solid #ffedc2;outline-offset:3px}
+/* The ink is made of warm pinpoints. A soft plum halo provides contrast on pale stone. */
+.visit-lettering{position:relative;display:block;min-width:0;max-width:100%;color:#fff1cd}
+.visit-lettering::before{content:"";position:absolute;inset:-.12em -.58em;z-index:-1;border-radius:.8em;background:linear-gradient(90deg,#40273790,#402737e0 15%,#402737e0 85%,#40273790);filter:blur(10px)}
+.visit-lettering strong{display:block;text-shadow:0 1px 4px #33202f}
+.visit-lettering canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;pointer-events:none;filter:drop-shadow(0 0 1px #ffe3a856)}
+.visit-lettering strong.woven{color:transparent;text-shadow:none}
+.visit-lettering .woven+canvas{display:block}
+@keyframes visit-reveal{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.visit-spell{animation:none}}
+
+.artwork-caption{position:absolute;left:50%;bottom:26px;z-index:3;transform:translateX(-50%);max-width:calc(100% - 24px);width:max-content;display:flex;align-items:center;gap:14px;padding:10px 12px 10px 18px;border-radius:40px;background:#1f1d18cc;backdrop-filter:blur(7px);border:1px solid #ffffff2e;color:#fff8ec}
+.artwork-caption strong{min-width:0;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.artwork-caption small{color:#ffffffbd;font-size:13px}
+.artwork-caption .tour-start{flex:none;min-height:34px;padding:6px 14px;border-radius:30px;font-size:13px}
+.artwork-caption kbd{background:#ffffff26;border:0;color:inherit;font-size:11px;padding:1px 5px;min-width:0}
+@media(max-width:760px){.artwork-caption{bottom:56px;gap:9px;padding:6px 8px 6px 14px}.artwork-caption small,.artwork-caption kbd{display:none}}
+
+.museum-seat-action{position:absolute;z-index:5;left:50%;bottom:22%;transform:translateX(-50%);min-height:44px;padding:.55rem 1.4rem;border:1px solid #d7b594;border-radius:2rem;background:#493541;color:#fff5e5;cursor:pointer;box-shadow:0 3px 14px #32232b35}
+.museum-seat-action:focus-visible{outline:3px solid #b98454;outline-offset:3px}
+.museum-seat-action kbd{display:inline-block;margin-inline-start:.55em;padding:.02em .4em;border:1px solid currentColor;border-radius:.3em;font:600 .8em/1.3 system-ui;vertical-align:.08em}
+@media (hover:none) and (pointer:coarse){.museum-seat-action kbd{display:none}}
