@@ -1,12 +1,13 @@
 'use client';
 import {asJpeg,photoAccept} from './heic';
-import {useEffect,useRef,useState} from 'react';
-import {Canvas,FabricObject,PencilBrush} from 'fabric';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {ActiveSelection,Canvas,FabricObject,PencilBrush} from 'fabric';
 import {MousePointer2,Images,Sticker,Stamp,Type,Pencil,Undo2,Redo2,Trash2,Download,Upload,Check,BringToFront,SendToBack,Layers} from 'lucide-react';
 import type {Catalog} from './collection';
 import {addSticker,addText,setPaper,currentPaper,papers,type Paper,IText,localImage,loadPhoto,placePhotos,pageHeight,pageWidth,serialize,serif,stationery,shelves,restorePage,type PostcardDraft} from './postcard';
 import {frames,imprint,stampLines,type Frame,type Inscription} from './postmarks';
 import styles from './postcard.module.css';
+import {groupWorks,matches} from './workGroups';
 
 const tools=[{id:'move',label:'移動',Icon:MousePointer2},{id:'paper',label:'底紙',Icon:Layers},{id:'photos',label:'照片',Icon:Images},{id:'stickers',label:'素材',Icon:Sticker},{id:'stamp',label:'蓋章',Icon:Stamp},{id:'text',label:'文字',Icon:Type},{id:'draw',label:'畫筆',Icon:Pencil}] as const;
 type Tool=typeof tools[number]['id'];
@@ -18,14 +19,24 @@ function FrameArt({id,ink,lines=[]}:{id:Frame;ink:string;lines?:string[]}){
       style={{fontSize:Math.min(lines.length===1?17:15,frames[id].textWidth/(Array.from(value).reduce((n,c)=>n+(c.charCodeAt(0)>255?1:.56),0)||1))}}>{value}</text>)}
   </svg>;
 }
+// What ⌘C / Ctrl+C last copied. Kept outside the page, so a sticker or photo
+// copied on one page can be pasted onto the next.
+let clipboard:FabricObject|null=null;
+const keep=['name','selectable','evented'];
 type Session={canvas:Canvas;abort:AbortController;past:PostcardDraft[];future:PostcardDraft[];date:string;place:string;locked:boolean;commit:()=>void};
 export function PostcardStudio({collection,incomingPhoto,initial,initialStamp,onSave,onBusy}:{
   incomingPhoto?:{current:string|null};initialStamp?:Frame;collection:Catalog;initial:PostcardDraft|null;onSave:(d:PostcardDraft)=>void;onBusy:(busy:boolean)=>void;
 }){
   const host=useRef<HTMLDivElement>(null),session=useRef<Session|null>(null);
   const start=useRef(initial),save=useRef(onSave);save.current=onSave;
-  const works=Object.values(collection).filter(work=>work.image);
+  const works=useMemo(()=>Object.values(collection).filter(work=>work.image),[collection]);
   const [picked,setPicked]=useState<string[]>([]);
+  // With dozens of works the picker is searched and narrowed by museum and
+  // exhibition rather than scrolled through.
+  const [photoQuery,setPhotoQuery]=useState(''),[photoPile,setPhotoPile]=useState('');
+  const photoPiles=useMemo(()=>groupWorks(works,'place'),[works]);
+  const pileWorks=photoPiles.find(p=>p.key===photoPile)?.works??works;
+  const listed=pileWorks.filter(w=>matches(w,photoQuery));
   const [busy,setBusy]=useState(true);
   const [tool,setTool]=useState<Tool>(initialStamp?'stamp':'photos');
   const [frame,setFrame]=useState<Frame>(initialStamp??'seal'),[inscription,setInscription]=useState<Inscription>('日期');
@@ -56,6 +67,7 @@ export function PostcardStudio({collection,incomingPhoto,initial,initialStamp,on
       refresh(v=>v+1);
     }
     session.current=s;
+    if(process.env.NODE_ENV!=='production')(window as {museoJournal?:Canvas}).museoJournal=c;   // for the browser checks
     c.on('object:added',({target})=>{
       if(target instanceof IText)target.hiddenTextareaContainer=wrap;
       target.set({cornerColor:'#527260',borderColor:'#527260',cornerStrokeColor:'#fffaf0',transparentCorners:false,cornerSize:11,touchCornerSize:36});
@@ -125,6 +137,75 @@ export function PostcardStudio({collection,incomingPhoto,initial,initialStamp,on
     const c=current.canvas,items=c.getActiveObjects();
     c.discardActiveObject();c.remove(...items);current.commit();
   }
+  function pastePhotos(ids:string[]){
+    if(!ids.length)return;
+    void action(async s=>{
+      const photos=await Promise.all(ids.map(id=>loadPhoto(collection[id].image!,s.abort.signal)));
+      s.abort.signal.throwIfAborted();placePhotos(s.canvas,photos);setPicked([]);closeMobileTray();
+    });
+  }
+  async function pasteClipboard(s:Session){
+    const c=s.canvas;if(!clipboard)return;
+    const copy=await clipboard.clone(keep);s.abort.signal.throwIfAborted();
+    clipboard.set({left:(clipboard.left??0)+18,top:(clipboard.top??0)+18});
+    c.discardActiveObject();copy.set({left:(copy.left??0)+18,top:(copy.top??0)+18,evented:true});
+    if(copy instanceof ActiveSelection){copy.canvas=c;copy.forEachObject(o=>c.add(o));copy.setCoords();}
+    else c.add(copy);
+    c.setActiveObject(copy);
+  }
+  async function copySelection(s:Session,cut:boolean){
+    const c=s.canvas,o=c.getActiveObject();if(!o)return;
+    clipboard=await o.clone(keep);
+    if(cut){const items=c.getActiveObjects();c.discardActiveObject();c.remove(...items);}
+  }
+  // Keyboard shortcuts on the page. They stop here, so arrows, Enter and Esc
+  // never reach the museum behind the journal (Esc used to close the whole
+  // journal when all you meant was to let go of a sticker).
+  function onKeyDown(e:React.KeyboardEvent){
+    e.stopPropagation();
+    const s=session.current;if(!s||s.locked||print)return;
+    const c=s.canvas,active=c.getActiveObject(),mod=e.metaKey||e.ctrlKey,key=e.key.toLowerCase();
+    const typing=active instanceof IText&&active.isEditing||e.target instanceof Element&&!!e.target.closest('input,textarea,select');
+    if(e.key==='Escape'){
+      if(typing){e.preventDefault();return;}
+      if(active){e.preventDefault();c.discardActiveObject();c.requestRenderAll();return;}
+      if(tool!=='move'){e.preventDefault();setTool('move');return;}
+      return;   // nothing to let go of: Esc closes the journal as before
+    }
+    if(typing)return;
+    const handled=()=>e.preventDefault();
+    if(mod&&key==='z'){handled();history(e.shiftKey);return;}
+    if(mod&&key==='y'){handled();history(true);return;}
+    if(mod&&key==='a'){
+      handled();const all=c.getObjects().filter(o=>o.selectable!==false);if(!all.length)return;
+      c.discardActiveObject();c.setActiveObject(all.length===1?all[0]:new ActiveSelection(all,{canvas:c}));c.requestRenderAll();return;
+    }
+    if(mod&&(key==='c'||key==='x')){if(!active)return;handled();void action(t=>copySelection(t,key==='x'),key==='x');return;}
+    if(mod&&key==='d'){if(!active)return;handled();void action(async t=>{await copySelection(t,false);await pasteClipboard(t);});return;}
+    if(!active)return;
+    if(!mod&&(e.key==='Delete'||e.key==='Backspace')){handled();removeSelected();return;}
+    const step=e.shiftKey?20:2,move={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]}[e.key];
+    if(move&&!mod){handled();active.set({left:(active.left??0)+move[0],top:(active.top??0)+move[1]});active.setCoords();c.requestRenderAll();nudged.current=true;}
+  }
+  // A run of arrow presses is one step to undo, recorded when the key comes up.
+  const nudged=useRef(false);
+  function onKeyUp(e:React.KeyboardEvent){
+    e.stopPropagation();
+    if(nudged.current&&e.key.startsWith('Arrow')){nudged.current=false;session.current?.commit();}
+  }
+  // ⌘V / Ctrl+V: a picture copied from another app or a web page is added as
+  // a photo; otherwise whatever was copied in the journal is pasted.
+  function onPaste(e:React.ClipboardEvent){
+    const s=session.current;if(!s||s.locked||print)return;
+    const active=s.canvas.getActiveObject();
+    if(active instanceof IText&&active.isEditing||e.target instanceof Element&&e.target.closest('input,textarea,select'))return;
+    const files=Array.from(e.clipboardData.files).filter(f=>f.type.startsWith('image/'));
+    if(files.length){
+      e.preventDefault();
+      void action(async t=>{const photos=[];for(const file of files)photos.push(await localImage(await asJpeg(file),t.abort.signal));
+        t.abort.signal.throwIfAborted();placePhotos(t.canvas,photos);});
+    }else if(clipboard){e.preventDefault();void action(pasteClipboard);}
+  }
   function closeMobileTray(){if(window.matchMedia('(max-width: 720px)').matches)setTool('move');}
   function pressStamp(e:React.MouseEvent<HTMLButtonElement>){
     if(!current||current.locked||needsPlace&&!stampPlace.trim())return;
@@ -137,7 +218,7 @@ export function PostcardStudio({collection,incomingPhoto,initial,initialStamp,on
     const pulse=el.firstElementChild;
     if(pulse&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)pulse.animate([{opacity:.7,transform:'translate(-50%,-50%) scale(.65)'},{opacity:0,transform:'translate(-50%,-50%) scale(1.35)'}],{duration:210});
   }
-  return <section className={styles.workspace} aria-busy={busy}>
+  return <section className={styles.workspace} aria-busy={busy} onKeyDown={onKeyDown} onKeyUp={onKeyUp} onPaste={onPaste}>
     <div className={styles.commandBar}>
       {print?<><button onClick={()=>setPrint(null)}>繼續編輯</button>
         <button disabled={busy} onClick={()=>void action(async()=>{const {downloadSheetPdf}=await import('./journalPdf');await downloadSheetPdf(print.file);},false)}>下載 PDF</button>
@@ -164,14 +245,27 @@ export function PostcardStudio({collection,incomingPhoto,initial,initialStamp,on
         </>}
         {tool==='photos'&&<>
           <h3>館藏照片</h3>
-          {works.length>0?<><div className={styles.photoGrid} role="group" aria-label="選擇館藏照片，可複選">
-            {works.map((w,index)=><button key={w.id} aria-label={w.title} aria-pressed={picked.includes(w.id)} onClick={()=>setPicked(ids=>ids.includes(w.id)?ids.filter(id=>id!==w.id):[...ids,w.id])}>
-              <img src={w.image} loading={index<12?'eager':'lazy'} alt=""/>{picked.includes(w.id)&&<span><Check size={12}/></span>}
-            </button>)}
-          </div><button className={styles.paste} disabled={!picked.length} onClick={()=>void action(async s=>{
-            const photos=await Promise.all(picked.map(id=>loadPhoto(collection[id].image!,s.abort.signal)));
-            s.abort.signal.throwIfAborted();placePhotos(s.canvas,photos);setPicked([]);closeMobileTray();
-          })}>{picked.length?'貼上選取的 '+picked.length+' 張':'選取照片後貼上'}</button></>:<p>館藏裡還沒有照片。</p>}
+          {works.length>0?<>
+            <div className={styles.finder}>
+              <input type="search" aria-label="搜尋館藏照片" placeholder="搜尋作品或作者" value={photoQuery} onChange={e=>setPhotoQuery(e.target.value)}/>
+              {photoPiles.length>1&&<select aria-label="依博物館與展覽篩選" value={photoPile} onChange={e=>setPhotoPile(e.target.value)}>
+                <option value="">全部收藏（{works.length}）</option>
+                {photoPiles.map(p=><option key={p.key} value={p.key}>{p.title}{p.subtitle?'・'+p.subtitle:''}（{p.works.length}）</option>)}
+              </select>}
+            </div>
+            <div className={styles.pickBar}>
+              <button className={styles.paste} disabled={!picked.length} onClick={()=>pastePhotos(picked)}>{picked.length?'貼上選取的 '+picked.length+' 張':'選取照片後貼上'}</button>
+              {picked.length>0&&<button className={styles.clear} onClick={()=>setPicked([])}>清除選取</button>}
+            </div>
+            <p className={styles.hint}>點一下選取，點兩下直接貼上。</p>
+            {listed.length?<div className={styles.photoGrid} role="group" aria-label="選擇館藏照片，可複選">
+              {listed.map((w,index)=><button key={w.id} aria-label={w.title} title={w.title} aria-pressed={picked.includes(w.id)}
+                onClick={()=>setPicked(ids=>ids.includes(w.id)?ids.filter(id=>id!==w.id):[...ids,w.id])}
+                onDoubleClick={()=>pastePhotos([w.id])}>
+                <img src={w.image} loading={index<12?'eager':'lazy'} alt=""/>{picked.includes(w.id)&&<span><Check size={12}/></span>}
+              </button>)}
+            </div>:<p className={styles.hint}>找不到符合的作品。</p>}
+          </>:<p>館藏裡還沒有照片。</p>}
           <button className={styles.upload} onClick={()=>inputFile.current?.click()}><Upload size={15}/>從裝置加入</button>
           <input hidden type="file" ref={inputFile} multiple accept={"image/*,"+photoAccept} aria-label="加入自己的照片" onChange={e=>{
             const files=Array.from(e.target.files??[]);e.target.value='';if(!files.length)return;
@@ -213,7 +307,9 @@ export function PostcardStudio({collection,incomingPhoto,initial,initialStamp,on
       </fieldset>}
       <div className={styles.mat}>
         <div className={styles.paper}>
-          <div hidden={!!print} className={styles.fabricHost} ref={host} style={{pointerEvents:busy?'none':undefined}}/>
+          <div hidden={!!print} className={styles.fabricHost} ref={host} style={{pointerEvents:busy?'none':undefined}}
+            tabIndex={0} role="application" aria-label="手帳頁面。刪除鍵移除選取，⌘Z 復原，⌘C／⌘V 複製貼上，方向鍵微調位置"
+            onPointerDownCapture={e=>e.currentTarget.focus({preventScroll:true})}/>
           {tool==='stamp'&&!print&&<button className={styles.stampSurface} aria-label="在紙上蓋章" disabled={busy||current?.locked||needsPlace&&!stampPlace.trim()} onClick={pressStamp} onPointerMove={e=>{
             if(e.pointerType==='touch')return;
             const el=e.currentTarget,r=el.getBoundingClientRect();el.style.setProperty('--cursor-x',(e.clientX-r.left)+'px');el.style.setProperty('--cursor-y',(e.clientY-r.top)+'px');

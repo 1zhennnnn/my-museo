@@ -83,3 +83,12 @@
 .pages button:disabled{opacity:.5;cursor:default}
 .pages select{padding:3px 6px;border:1px solid #c8bfad;border-radius:6px;background:#fffdf6;font:inherit}
 .pages .danger{border-color:#a4493a;color:#8a3428}
+/* Finding a work among dozens: search and a museum filter, then a paste bar
+   that stays in view while the grid scrolls under it. */
+.finder{display:grid;gap:6px;margin-bottom:8px}
+.finder input,.finder select{width:100%;min-width:0;background:#fffdf6;border:1px solid #c8bfad;border-radius:4px;padding:5px 7px;font:inherit;font-size:.82rem;color:#333d36}
+.pickBar{position:sticky;top:-17px;z-index:1;display:flex;gap:6px;align-items:center;background:#faf8f1;padding:6px 0;margin:0 0 4px}
+.drawer .pickBar .paste{margin-top:0;flex:1}
+.pickBar .clear{flex:none;padding:4px 8px;border:1px solid #cec9b9;border-radius:6px;font-size:.78rem;min-height:35px}
+.fabricHost:focus-visible{outline:3px solid #af632d;outline-offset:3px}
+@media(max-width:720px){.pickBar{top:-8px}.finder{grid-template-columns:1fr 1fr}}
